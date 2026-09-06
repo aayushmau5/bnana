@@ -4,7 +4,10 @@
 # Regenerated whenever `config :mob, :plugins` changes (the deploy/regen hook).
 %{
   nifs: [:mob_camera_nif],
-  settings: [],
+  composites: [],
+  default_style: nil,
+  lifecycle: [],
+  notification_handlers: [],
   screens: [
     %{
       module: MobCamera.DemoScreen,
@@ -12,9 +15,6 @@
       default_route: "/mob_camera/demo"
     }
   ],
-  notification_handlers: [],
-  lifecycle: [],
-  styles: [],
-  default_style: nil,
-  composites: []
+  settings: [],
+  styles: []
 }

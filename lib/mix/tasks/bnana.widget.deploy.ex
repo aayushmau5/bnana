@@ -20,6 +20,7 @@ defmodule Mix.Tasks.Bnana.Widget.Deploy do
     if is_nil(device_id), do: Mix.raise("Connect an iPhone or pass --device <UDID>")
     deploy_args = if opts[:device], do: args, else: ["--device", device_id | args]
 
+    validate_native_entitlements!()
     ensure_widget_profile!()
     repair_mob_cache_permissions!()
     Mix.Task.run("mob.deploy", ["--native", "--ios" | deploy_args])
@@ -208,13 +209,32 @@ defmodule Mix.Tasks.Bnana.Widget.Deploy do
     command!("security", ["cms", "-D", "-i", profile_path, "-o", decoded])
     command!("plutil", ["-extract", "Entitlements", "xml1", "-o", entitlements, decoded])
 
+    validate_app_group!(entitlements, label)
+    entitlements
+  end
+
+  defp validate_native_entitlements! do
+    case Path.wildcard("ios/*.entitlements") do
+      [entitlements | _] ->
+        validate_app_group!(entitlements, "initial app install")
+
+      [] ->
+        Mix.raise(
+          "Missing ios/Bnana.entitlements; refusing a deploy that could remove Last time’s shared storage."
+        )
+    end
+  end
+
+  defp validate_app_group!(entitlements, label) do
     case command("/usr/libexec/PlistBuddy", [
            "-c",
            "Print :com.apple.security.application-groups",
            entitlements
          ]) do
       {groups, 0} when is_binary(groups) ->
-        if String.contains?(groups, "group.com.aayushmau5.bnana") do
+        groups = groups |> String.split("\n") |> Enum.map(&String.trim/1)
+
+        if "group.com.aayushmau5.bnana" in groups do
           entitlements
         else
           missing_app_group!(label)
@@ -226,7 +246,7 @@ defmodule Mix.Tasks.Bnana.Widget.Deploy do
   end
 
   defp missing_app_group!(label) do
-    Mix.raise("The #{label} provisioning profile does not include group.com.aayushmau5.bnana")
+    Mix.raise("The #{label} entitlements do not include group.com.aayushmau5.bnana")
   end
 
   defp signing_identity! do

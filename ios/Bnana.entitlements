@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>application-identifier</key>
+    <string>DW87AN8T7A.com.aayushmau5.bnana</string>
+    <key>com.apple.developer.team-identifier</key>
+    <string>DW87AN8T7A</string>
+    <key>get-task-allow</key>
+    <true/>
+    <key>com.apple.security.application-groups</key>
+    <array>
+        <string>group.com.aayushmau5.bnana</string>
+    </array>
+</dict>
+</plist>
