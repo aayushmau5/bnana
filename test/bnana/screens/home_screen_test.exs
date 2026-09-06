@@ -20,6 +20,18 @@ defmodule Bnana.HomeScreenTest do
     refute find(view, :button, text: "Eva")
   end
 
+  test "uses a native forest hero with a bottom fade" do
+    view = mount_screen(HomeScreen)
+    image = find(view, :image, id: "home-hero-image", content_mode: "fill")
+
+    assert String.ends_with?(image.props.src, "/priv/images/app-icon-forest.png")
+    refute find(view, :web_view)
+
+    assert view
+           |> find_all(:box)
+           |> Enum.count(&(&1.props[:height] == 2 and is_integer(&1.props[:background]))) == 36
+  end
+
   test "opens the blogs dashboard" do
     view = HomeScreen |> mount_screen() |> render_info({:tap, :open_blogs})
     assert navigated_to(view) == Bnana.BlogsScreen
