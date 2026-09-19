@@ -1,5 +1,5 @@
-// AppDelegate.m — Boots the Mob BEAM on a background thread and presents
-// a SwiftUI root view via UIHostingController (created by MobUIFactory).
+// AppDelegate.m — Boots the Mob BEAM on a background thread. BnanaSceneDelegate
+// presents the SwiftUI root view via UIHostingController (created by MobUIFactory).
 
 #import <UIKit/UIKit.h>
 #import <PhotosUI/PhotosUI.h>
@@ -255,7 +255,6 @@ void bnana_present_photo_picker(ErlNifPid pid) {
 }
 
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
-@property (strong, nonatomic) UIWindow *window;
 @end
 
 @implementation AppDelegate
@@ -266,12 +265,6 @@ void bnana_present_photo_picker(ErlNifPid pid) {
     NSURL* launchURL = opts[UIApplicationLaunchOptionsURLKey];
     if (launchURL) bnana_store_capture_url(launchURL);
     bnana_configure_widget_storage();
-
-    self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-
-    UIViewController* vc = [MobUIFactory makeRootViewController];
-    self.window.rootViewController = vc;
-    [self.window makeKeyAndVisible];
 
     // Must run before mob_init_ui() so the registry has every plugin view
     // factory in place by the time the BEAM mounts its first screen.
@@ -285,12 +278,6 @@ void bnana_present_photo_picker(ErlNifPid pid) {
     pthread_detach(t);
 
     return YES;
-}
-
-- (BOOL)application:(UIApplication*)app
-            openURL:(NSURL*)url
-            options:(NSDictionary<UIApplicationOpenURLOptionsKey, id>*)options {
-    return bnana_store_capture_url(url);
 }
 
 // Holds an orientation lock. UIKit consults this window-level method in
@@ -316,6 +303,34 @@ void bnana_present_photo_picker(ErlNifPid pid) {
 - (void)application:(UIApplication*)app
     didFailToRegisterForRemoteNotificationsWithError:(NSError*)error {
     NSLog(@"[Mob] Failed to register for remote notifications: %@", error);
+}
+
+@end
+
+@interface BnanaSceneDelegate : UIResponder <UIWindowSceneDelegate>
+@property (strong, nonatomic) UIWindow *window;
+@end
+
+@implementation BnanaSceneDelegate
+
+- (void)scene:(UIScene*)scene
+    willConnectToSession:(UISceneSession*)session
+              options:(UISceneConnectionOptions*)connectionOptions {
+    if (![scene isKindOfClass:UIWindowScene.class]) return;
+
+    for (UIOpenURLContext* context in connectionOptions.URLContexts) {
+        bnana_store_capture_url(context.URL);
+    }
+
+    self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene*)scene];
+    self.window.rootViewController = [MobUIFactory makeRootViewController];
+    [self.window makeKeyAndVisible];
+}
+
+- (void)scene:(UIScene*)scene openURLContexts:(NSSet<UIOpenURLContext*>*)URLContexts {
+    for (UIOpenURLContext* context in URLContexts) {
+        bnana_store_capture_url(context.URL);
+    }
 }
 
 @end
