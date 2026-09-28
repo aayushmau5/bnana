@@ -9,6 +9,7 @@ defmodule Mix.Tasks.Bnana.Widget.Deploy do
   @app_bundle_id "com.aayushmau5.bnana"
   @extension_name "BnanaAnalyticsWidget"
   @extension_bundle_id "com.aayushmau5.bnana.widget"
+  @profile_uuid_env "MOB_IOS_PROFILE_UUID"
   @compile {:no_warn_undefined, MobDev.Config}
   @compile {:no_warn_undefined, MobDev.NativeBuild}
   @compile {:no_warn_undefined, MobDev.Release}
@@ -21,22 +22,25 @@ defmodule Mix.Tasks.Bnana.Widget.Deploy do
     deploy_args = if opts[:device], do: args, else: ["--device", device_id | args]
 
     validate_native_entitlements!()
-    ensure_widget_profile!()
-    repair_mob_cache_permissions!()
-    Mix.Task.run("mob.deploy", ["--native", "--ios" | deploy_args])
+    ensure_profiles!()
 
-    with_built_extension!(fn extension_path ->
-      app_path = latest_mob_app!()
-      sync_bundle_versions!(app_path, extension_path)
+    with_app_profile!(fn ->
+      repair_mob_cache_permissions!()
+      Mix.Task.run("mob.deploy", ["--native", "--ios" | deploy_args])
 
-      plugins_path = Path.join(app_path, "PlugIns")
-      embedded_extension = Path.join(plugins_path, Path.basename(extension_path))
-      File.mkdir_p!(plugins_path)
-      File.rm_rf!(embedded_extension)
-      File.cp_r!(extension_path, embedded_extension)
+      with_built_extension!(fn extension_path ->
+        app_path = latest_mob_app!()
+        sync_bundle_versions!(app_path, extension_path)
 
-      sign!(app_path, embedded_extension)
-      install!(app_path, device_id, Keyword.get(opts, :restart, true))
+        plugins_path = Path.join(app_path, "PlugIns")
+        embedded_extension = Path.join(plugins_path, Path.basename(extension_path))
+        File.mkdir_p!(plugins_path)
+        File.rm_rf!(embedded_extension)
+        File.cp_r!(extension_path, embedded_extension)
+
+        sign!(app_path, embedded_extension)
+        install!(app_path, device_id, Keyword.get(opts, :restart, true))
+      end)
     end)
 
     Mix.shell().info("\nBnana and its widgets are installed.")
@@ -126,33 +130,23 @@ defmodule Mix.Tasks.Bnana.Widget.Deploy do
 
   defp widget_profile! do
     configured_uuid = mob_config()[:ios_widget_profile_uuid]
-    matches = widget_profiles(configured_uuid)
+    profiles = widget_profiles(nil)
 
-    case matches do
-      [profile] ->
+    case Enum.find(profiles, &(&1.uuid == configured_uuid)) || newest_profile(profiles) do
+      nil ->
+        missing_profile!(@extension_bundle_id)
+
+      profile ->
         profile
-
-      [] ->
-        Mix.raise("""
-        No iOS Development provisioning profile was found for #{@extension_bundle_id}.
-        Add that App ID and #{@app_bundle_id} to the App Group group.com.aayushmau5.bnana,
-        create Development profiles for both, then download them in Xcode.
-        """)
-
-      _many ->
-        Mix.raise("""
-        Multiple widget profiles were found. Add this to mob.exs with the profile to use:
-        config :mob_dev, ios_widget_profile_uuid: "PROFILE-UUID"
-        """)
     end
   end
 
-  defp ensure_widget_profile! do
-    if widget_profiles(nil) == [] do
+  defp ensure_profiles! do
+    if app_profiles() == [] or widget_profiles(nil) == [] do
       build_dir =
         Path.join(System.tmp_dir!(), "bnana_provision_#{System.unique_integer([:positive])}")
 
-      Mix.shell().info("Creating the widget App ID and Development profiles with Xcode...")
+      Mix.shell().info("Refreshing the app and widget Development profiles with Xcode...")
 
       try do
         command!("xcodebuild", [
@@ -167,25 +161,85 @@ defmodule Mix.Tasks.Bnana.Widget.Deploy do
           "SYMROOT=#{Path.join(build_dir, "Build/Products")}",
           "OBJROOT=#{Path.join(build_dir, "Build/Intermediates.noindex")}",
           "-allowProvisioningUpdates",
+          "-allowProvisioningDeviceRegistration",
           "build"
         ])
       after
         File.rm_rf(build_dir)
       end
+
+      if app_profiles() == [], do: missing_profile!(@app_bundle_id)
+      if widget_profiles(nil) == [], do: missing_profile!(@extension_bundle_id)
     end
   end
 
+  defp with_app_profile!(callback) do
+    profile = newest_profile(app_profiles()) || missing_profile!(@app_bundle_id)
+    previous_uuid = System.get_env(@profile_uuid_env)
+    System.put_env(@profile_uuid_env, profile.uuid)
+
+    try do
+      callback.()
+    after
+      restore_env(@profile_uuid_env, previous_uuid)
+    end
+  end
+
+  defp restore_env(key, nil), do: System.delete_env(key)
+  defp restore_env(key, value), do: System.put_env(key, value)
+
+  defp app_profiles, do: development_profiles(@app_bundle_id, nil)
+
   defp widget_profiles(configured_uuid) do
+    development_profiles(@extension_bundle_id, configured_uuid)
+  end
+
+  defp development_profiles(bundle_id, configured_uuid) do
     provisioning_profile_paths()
     |> Enum.flat_map(fn path ->
       MobDev.Release.parse_mobileprovision(path)
-      |> Enum.map(&Map.put(&1, :path, path))
+      |> Enum.flat_map(fn profile ->
+        case profile_expiration(path) do
+          {:ok, expires_at} ->
+            if DateTime.after?(expires_at, DateTime.utc_now()) do
+              [profile |> Map.put(:path, path) |> Map.put(:expires_at, expires_at)]
+            else
+              []
+            end
+
+          :error ->
+            []
+        end
+      end)
     end)
     |> Enum.filter(fn profile ->
       profile.provisioned_devices? and
-        String.ends_with?(profile.app_id, ".#{@extension_bundle_id}") and
+        String.ends_with?(profile.app_id, ".#{bundle_id}") and
         (is_nil(configured_uuid) or profile.uuid == configured_uuid)
     end)
+  end
+
+  defp profile_expiration(path) do
+    with {:ok, data} <- File.read(path),
+         [_, timestamp] <-
+           Regex.run(~r/<key>ExpirationDate<\/key>\s*<date>([^<]+)<\/date>/, data),
+         {:ok, expires_at, 0} <- DateTime.from_iso8601(timestamp) do
+      {:ok, expires_at}
+    else
+      _ -> :error
+    end
+  end
+
+  defp newest_profile(profiles) do
+    Enum.max_by(profiles, &DateTime.to_unix(&1.expires_at), fn -> nil end)
+  end
+
+  defp missing_profile!(bundle_id) do
+    Mix.raise("""
+    No current iOS Development provisioning profile was found for #{bundle_id}.
+    Make sure your Apple ID is signed in under Xcode → Settings → Accounts,
+    then rerun mix ios.native so Xcode can renew the profile.
+    """)
   end
 
   defp provisioning_profile_paths do
