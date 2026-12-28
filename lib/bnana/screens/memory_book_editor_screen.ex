@@ -3,7 +3,7 @@ defmodule Bnana.MemoryBookEditorScreen do
 
   use Mob.Screen
 
-  alias Bnana.{Actions, Memories, Photos, RemoteUI}
+  alias Bnana.{Actions, Memories, RemoteUI}
 
   @ui_font :default
 
@@ -28,7 +28,6 @@ defmodule Bnana.MemoryBookEditorScreen do
       {RemoteUI.header("New memory")}
       <WebView url={url} weight={1} show_url={false} />
       {actions}
-      {photo_sheet(assigns)}
     </Column>
     """
   end
@@ -40,18 +39,31 @@ defmodule Bnana.MemoryBookEditorScreen do
   def handle_info({:tap, :back}, socket), do: Actions.back_button(handle_back(socket))
   def handle_info({:alert, :discard}, socket), do: {:noreply, Mob.Socket.pop_screen(socket)}
 
-  def handle_info({:tap, :add_photo}, %{assigns: %{photo_action: nil, saving: false}} = socket),
-    do: {:noreply, Mob.Socket.assign(socket, :choosing, true)}
-
-  def handle_info({:dismiss, :actions}, socket),
-    do: {:noreply, Mob.Socket.assign(socket, :choosing, false)}
-
-  def handle_info({:tap, :capture_photo}, %{assigns: %{photo_action: nil}} = socket) do
-    socket = Mob.Socket.assign(socket, choosing: false, photo_action: :camera)
-    {:noreply, Actions.await_presenter(socket, :camera)}
+  def handle_info({:tap, :add_photo}, %{assigns: %{photo_action: nil, saving: false}} = socket) do
+    {:noreply,
+     Mob.Alert.action_sheet(socket,
+       title: "Add a photo",
+       buttons: [
+         [label: "Take a photo", action: :capture_photo],
+         [label: "Choose from Photos", action: :choose_photo],
+         [label: "Cancel", style: :cancel]
+       ]
+     )}
   end
 
-  def handle_info({:tap, :capture_photo}, socket), do: {:noreply, socket}
+  def handle_info(
+        {:alert, :capture_photo},
+        %{assigns: %{photo_action: nil, saving: false}} = socket
+      ) do
+    {:noreply, socket |> Mob.Socket.assign(:photo_action, :camera) |> request_camera()}
+  end
+
+  def handle_info(
+        {:alert, :choose_photo},
+        %{assigns: %{photo_action: nil, saving: false}} = socket
+      ) do
+    {:noreply, socket |> Mob.Socket.assign(:photo_action, :photos) |> open_photo_picker()}
+  end
 
   def handle_info(
         {:permission, :camera, :granted},
@@ -63,21 +75,6 @@ defmodule Bnana.MemoryBookEditorScreen do
   def handle_info({:permission, :camera, :denied}, socket) do
     {:noreply, photo_error(socket, "Camera access is needed to take a photo")}
   end
-
-  def handle_info({:tap, :choose_photo}, %{assigns: %{photo_action: nil}} = socket) do
-    socket = Mob.Socket.assign(socket, choosing: false, photo_action: :photos)
-    {:noreply, Actions.await_presenter(socket, :photos)}
-  end
-
-  def handle_info({:tap, :choose_photo}, socket), do: {:noreply, socket}
-
-  def handle_info({:bnana_presenter, :ready}, %{assigns: %{photo_action: action}} = socket)
-      when action in [:camera, :photos] do
-    {:noreply, if(action == :camera, do: request_camera(socket), else: open_photo_picker(socket))}
-  end
-
-  def handle_info({:bnana_presenter, :busy}, socket),
-    do: {:noreply, photo_error(socket, "Could not open the photo picker")}
 
   def handle_info({:camera, :photo, item}, socket) do
     {:noreply, attach_photo(socket, item)}
@@ -93,15 +90,13 @@ defmodule Bnana.MemoryBookEditorScreen do
     {:noreply, photo_error(socket, "Could not open the camera")}
   end
 
-  def handle_info({:photos, :picked, items}, socket) when is_list(items) do
-    case Enum.find(items, &valid_photo_item?/1) do
-      nil -> {:noreply, photo_error(socket, "Choose a supported image file")}
-      item -> {:noreply, attach_photo(socket, item)}
-    end
+  # On iOS mob_photos 0.3 can return a video even with types: [:image].
+  def handle_info({:photos, :picked, [%{type: :image} = item]}, socket) do
+    {:noreply, attach_photo(socket, item)}
   end
 
-  def handle_info({:photos, :picked, _invalid}, socket) do
-    {:noreply, photo_error(socket, "Could not read that photo")}
+  def handle_info({:photos, :picked, _}, socket) do
+    {:noreply, photo_error(socket, "Choose a supported image file")}
   end
 
   def handle_info({:photos, :cancelled}, socket), do: {:noreply, finish_photo_action(socket)}
@@ -201,10 +196,6 @@ defmodule Bnana.MemoryBookEditorScreen do
     end
   end
 
-  defp valid_photo_item?(item) do
-    match?(:ok, item |> item_path() |> Memories.validate_photo_source())
-  end
-
   defp item_path(item) when is_map(item), do: Map.get(item, :path)
   defp item_path(_item), do: nil
 
@@ -223,7 +214,7 @@ defmodule Bnana.MemoryBookEditorScreen do
   end
 
   defp open_photo_picker(socket) do
-    Photos.pick(socket)
+    MobPhotos.pick(socket, max: 1, types: [:image])
   rescue
     error in [ArgumentError, UndefinedFunctionError, ErlangError] ->
       photo_error(socket, Exception.message(error))
@@ -236,7 +227,7 @@ defmodule Bnana.MemoryBookEditorScreen do
   end
 
   defp finish_photo_action(socket),
-    do: Mob.Socket.assign(socket, photo_action: nil, pending_presentation: nil)
+    do: Mob.Socket.assign(socket, :photo_action, nil)
 
   defp editor_actions(%{keyboard_open: true}), do: []
   defp editor_actions(%{saving: true}), do: RemoteUI.loading("Keeping memory…")
@@ -265,15 +256,6 @@ defmodule Bnana.MemoryBookEditorScreen do
     </Column>
     """
   end
-
-  defp photo_sheet(%{choosing: true}) do
-    Actions.sheet("Add a photo", [
-      Actions.button("Take a photo", :capture_photo),
-      Actions.button("Choose from Photos", :choose_photo)
-    ])
-  end
-
-  defp photo_sheet(_assigns), do: []
 
   defp photo_preview(nil), do: []
 

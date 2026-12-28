@@ -152,8 +152,8 @@ defmodule Bnana.MobFeaturesTest do
 
       if key == :pastes do
         {:noreply, wide} = screen.handle_info({:tap, :paste_actions}, wide)
-        assert find(screen.render(wide.assigns), :sheet)
-        {:noreply, wide} = screen.handle_info({:tap, :delete}, wide)
+        assert [%{kind: :action_sheet, title: "Paste actions"}] = Mob.Alert.__open__(wide)
+        {:noreply, wide} = screen.handle_info({:alert, :delete}, wide)
         assert text(screen.render(wide.assigns)) =~ "Delete this paste?"
       end
     end

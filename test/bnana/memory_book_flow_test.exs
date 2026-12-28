@@ -98,18 +98,18 @@ defmodule Bnana.MemoryBookFlowTest do
   end
 
   test "the composer accepts a selected photo and saves the memory", %{data_dir: data_dir} do
-    source = Path.join(data_dir, "chosen.png")
-    File.write!(source, "pretend png")
+    source = Path.join(data_dir, "mob_pick_chosen.jpg")
+    File.write!(source, <<0x89, "PNG\r\n", 0x1A, "\n", 0::32>>)
 
     view = mount_screen(MemoryBookEditorScreen, %{parent: self()})
     assert_renderable(view)
     assert find(view, :web_view)
     view = render_info(view, {:tap, :add_photo})
     assert_renderable(view)
-    assert find(view, :sheet)
-    assert find(view, :button, text: "Take a photo")
-    view = render_info(view, {:dismiss, :actions})
-    refute find(view, :sheet)
+    assert [%{kind: :action_sheet, buttons: buttons}] = alerts(view)
+    assert Enum.map(buttons, & &1.label) == ["Take a photo", "Choose from Photos", "Cancel"]
+    view = answer_alert(view, "Cancel")
+    assert alerts(view) == []
 
     view =
       render_info(view, {
@@ -122,7 +122,7 @@ defmodule Bnana.MemoryBookFlowTest do
       render_info(view, {
         :photos,
         :picked,
-        [%{path: source, name: "chosen.png", size: 11}]
+        [%{type: :image, path: source, name: "chosen.png", size: 12}]
       })
 
     assert assigns(view).photo_source == source
@@ -135,7 +135,25 @@ defmodule Bnana.MemoryBookFlowTest do
     assert [%Memory{body: "A tiny memory worth keeping.", photo_path: stored}] =
              Memories.list_memories()
 
-    assert File.exists?(stored)
+    assert Path.extname(stored) == ".png"
+    assert File.read!(stored) == File.read!(source)
+  end
+
+  test "the Mob picker can be cancelled and videos cannot replace a photo", %{data_dir: data_dir} do
+    Application.put_env(:mob_photos, :nif, MobPhotos.Fake)
+    on_exit(fn -> Application.delete_env(:mob_photos, :nif) end)
+
+    view = mount_screen(MemoryBookEditorScreen)
+    view = view |> render_info({:tap, :add_photo}) |> answer_alert("Choose from Photos")
+    assert assigns(view).photo_action == :photos
+    assert_received {:photos, :cancelled} = event
+    view = render_info(view, event)
+    assert assigns(view).photo_action == nil
+
+    path = Path.join(data_dir, "video.jpg")
+    File.write!(path, "video named like a photo")
+    view = render_info(view, {:photos, :picked, [%{type: :video, path: path}]})
+    assert assigns(view).photo_source == nil
   end
 
   test "camera results attach safely and cancellation clears the in-flight state", %{

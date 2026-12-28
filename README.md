@@ -12,9 +12,13 @@ mix ios.native
 
 On the first build, Xcode automatically creates Development provisioning profiles for `com.aayushmau5.bnana` and `com.aayushmau5.bnana.widget`, both with the `group.com.aayushmau5.bnana` App Group. Your Apple ID must be added in Xcode.
 
+## Photos
+
+Open **Home → Website → Photos** for the public gallery. Use **•••** to refresh, sign in or sign out.
+
 ## Automatic iPhone renewal
 
-The optional [Mac renewal job](docs/ios-renewal.md) refreshes Bnana and its widget profiles starting 48 hours before expiry. It retries hourly over paired Wi-Fi or USB. The agent keeps a verified copy of each successful `mix ios.native` installation outside the build directory.
+The optional [Mac renewal job](scripts/bnana_renew.py) refreshes Bnana and its widget profiles starting 48 hours before expiry. It retries hourly over paired Wi-Fi or USB. The agent keeps a verified copy of each successful `mix ios.native` installation outside the build directory.
 
 ```sh
 /usr/bin/python3 -I -B scripts/bnana_renew.py status

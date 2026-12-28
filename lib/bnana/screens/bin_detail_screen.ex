@@ -73,41 +73,45 @@ defmodule Bnana.BinDetailScreen do
 
   def handle_info({:tap, :back}, socket), do: {:noreply, Mob.Socket.pop_screen(socket)}
 
-  def handle_info({:tap, :paste_actions}, socket),
-    do: {:noreply, Mob.Socket.assign(socket, :show_actions, true)}
+  def handle_info({:tap, :paste_actions}, socket) do
+    {:noreply,
+     Mob.Alert.action_sheet(socket,
+       title: "Paste actions",
+       buttons: [
+         [label: "Copy", action: :copy],
+         [label: "Share", action: :share],
+         [label: "Edit", action: :edit],
+         [label: "Delete", action: :delete, style: :destructive],
+         [label: "Cancel", style: :cancel]
+       ]
+     )}
+  end
 
   def handle_info({:dismiss, :actions}, socket), do: {:noreply, close_actions(socket)}
 
-  def handle_info({:tap, :copy}, socket) do
+  def handle_info({:alert, :copy}, socket) do
     socket =
       socket
-      |> close_actions()
       |> Mob.Clipboard.put(socket.assigns.record["content"] || "")
       |> Mob.Alert.toast("Copied")
 
     {:noreply, socket}
   end
 
-  def handle_info({:tap, :share}, socket) do
-    {:noreply,
-     Actions.await_presenter(close_actions(socket), socket.assigns.record["content"] || "")}
+  def handle_info({:alert, :share}, socket) do
+    {:noreply, Mob.Share.text(socket, socket.assigns.record["content"] || "")}
   end
 
-  def handle_info({:bnana_presenter, :ready}, %{assigns: %{pending_presentation: text}} = socket)
-      when is_binary(text) do
-    {:noreply, socket |> Mob.Socket.assign(:pending_presentation, nil) |> Mob.Share.text(text)}
+  def handle_info({:mob_share, :error, _}, socket) do
+    {:noreply, Mob.Alert.toast(socket, "Could not share this paste")}
   end
 
-  def handle_info({:bnana_presenter, :busy}, socket) do
-    {:noreply, Mob.Alert.toast(socket, "Could not open sharing")}
-  end
-
-  def handle_info({:tap, :edit}, socket) do
+  def handle_info({:alert, :edit}, socket) do
     params = %{kind: :edit_bin, record: socket.assigns.record}
-    {:noreply, Mob.Socket.push_screen(close_actions(socket), Bnana.RemoteEditorScreen, params)}
+    {:noreply, Mob.Socket.push_screen(socket, Bnana.RemoteEditorScreen, params)}
   end
 
-  def handle_info({:tap, :delete}, socket) do
+  def handle_info({:alert, :delete}, socket) do
     {:noreply, Mob.Socket.assign(socket, :confirm_delete, true)}
   end
 
@@ -138,19 +142,10 @@ defmodule Bnana.BinDetailScreen do
   def handle_info(_message, socket), do: {:noreply, socket}
 
   defp close_actions(socket),
-    do: Mob.Socket.assign(socket, show_actions: false, confirm_delete: false)
+    do: Mob.Socket.assign(socket, :confirm_delete, false)
 
   defp actions(%{confirm_delete: true}),
     do: Actions.confirm("Delete this paste?", :confirm_delete)
-
-  defp actions(%{show_actions: true}) do
-    Actions.sheet("Paste actions", [
-      Actions.button("Copy", :copy),
-      Actions.button("Share", :share, :secondary),
-      Actions.button("Edit", :edit),
-      Actions.button("Delete", :delete, :error)
-    ])
-  end
 
   defp actions(_), do: []
 end

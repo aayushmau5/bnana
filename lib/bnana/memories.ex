@@ -72,7 +72,7 @@ defmodule Bnana.Memories do
   defp store_photo(source) when is_binary(source) do
     with :ok <- validate_photo_source(source),
          :ok <- File.mkdir_p(photo_dir()) do
-      extension = source |> Path.extname() |> String.downcase()
+      extension = photo_extension(source)
 
       destination =
         Path.join(
@@ -90,6 +90,25 @@ defmodule Bnana.Memories do
   end
 
   defp store_photo(_source), do: {:error, :invalid_photo}
+
+  # MobPhotos on iOS copies the original bytes to a .jpg path. Preserve the
+  # format when saving so Mob.Share advertises the right type to other apps.
+  defp photo_extension(source) do
+    case File.open(source, [:read, :binary], &IO.binread(&1, 12)) do
+      {:ok, <<0x89, "PNG\r\n", 0x1A, "\n", _::binary>>} ->
+        ".png"
+
+      {:ok, <<"RIFF", _::32, "WEBP">>} ->
+        ".webp"
+
+      {:ok, <<_::32, "ftyp", brand::binary-size(4)>>}
+      when brand in ~w(heic heix hevc hevx mif1 msf1) ->
+        ".heic"
+
+      _ ->
+        source |> Path.extname() |> String.downcase()
+    end
+  end
 
   defp photo_dir, do: Path.join(Repo.data_dir(), "memory_photos")
   defp remove_photo(nil), do: :ok

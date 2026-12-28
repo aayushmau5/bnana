@@ -39,14 +39,13 @@ defmodule Bnana.Panes do
   def select(socket, key, item) do
     socket
     |> Socket.assign(key, item)
-    |> Socket.assign(embedded: true, confirm_delete: false, show_actions: false)
+    |> Socket.assign(embedded: true, confirm_delete: false)
   end
 
   def clear(socket) do
     Socket.assign(socket,
       embedded: false,
       confirm_delete: false,
-      show_actions: false,
       record: nil,
       memory: nil
     )

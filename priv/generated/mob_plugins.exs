@@ -7,9 +7,9 @@
   default_font: nil,
   default_style: nil,
   lifecycle: [],
-  nifs: [:mob_camera_nif],
+  nifs: [:mob_camera_nif, :mob_photos_nif, :mob_secure_store_nif],
   notification_handlers: [],
-  plugins: [:mob_camera],
+  plugins: [:mob_camera, :mob_photos, :mob_secure_store],
   screens: [
     %{
       default_route: "/mob_camera/demo",

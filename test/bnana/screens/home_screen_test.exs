@@ -11,12 +11,24 @@ defmodule Bnana.HomeScreenTest do
   test "every destination has a full-width tap target" do
     view = mount_screen(HomeScreen)
 
-    for tag <- [:open_blogs, :open_memory_book, :open_saved_links, :open_last_time, :open_phoenix] do
+    for tag <- [
+          :open_blogs,
+          :open_memory_book,
+          :open_saved_links,
+          :open_last_time,
+          :open_photos,
+          :open_phoenix
+        ] do
       assert find(view, :box, on_tap: {self(), tag}, fill_width: true)
     end
 
-    assert length(find_all(view, :icon, name: "chevron.right")) == 5
-    assert length(find_all(view, :divider)) == 2
+    assert [_, _, _, _, _, _] = find_all(view, :icon, name: "chevron.right")
+    assert [_, _, _] = find_all(view, :divider)
+  end
+
+  test "public Photos opens independently of the Phoenix socket" do
+    view = HomeScreen |> mount_screen() |> render_info({:tap, :open_photos})
+    assert navigated_to(view) == Bnana.PhotosScreen
   end
 
   test "the forest thumbnail stays inside a flexible row" do

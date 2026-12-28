@@ -38,12 +38,6 @@ defmodule Bnana.Actions do
     )
   end
 
-  # Return the updated tree first so SwiftUI can dismiss the actions sheet.
-  def await_presenter(socket, action) do
-    :ok = :bnana_photos_nif.await_presenter()
-    Mob.Socket.assign(socket, :pending_presentation, action)
-  end
-
   def confirm(title, tag) do
     sheet(title, [button("Keep", :cancel_delete), button("Delete", tag, :error)])
   end

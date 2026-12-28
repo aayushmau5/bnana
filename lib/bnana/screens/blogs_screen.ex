@@ -34,9 +34,22 @@ defmodule Bnana.BlogsScreen do
     """
   end
 
-  def handle_info({:tap, {:actions, id}}, socket),
-    do: {:noreply, Mob.Socket.assign(socket, :action_id, id)}
+  def handle_info({:tap, {:actions, id}}, socket) do
+    {:noreply,
+     socket
+     |> Mob.Socket.assign(:action_id, id)
+     |> Mob.Alert.action_sheet(
+       title: "Draft actions",
+       buttons: [
+         [label: "Save to bin", action: :save_to_bin],
+         [label: "Share Markdown", action: :share_draft],
+         [label: "Delete", action: :delete_draft, style: :destructive],
+         [label: "Cancel", style: :cancel]
+       ]
+     )}
+  end
 
+  def handle_info({:alert, :dismiss}, socket), do: {:noreply, close_actions(socket)}
   def handle_info({:dismiss, :actions}, socket), do: {:noreply, close_actions(socket)}
 
   def handle_info({:tap, :back}, socket) do
@@ -62,15 +75,9 @@ defmodule Bnana.BlogsScreen do
      Mob.Socket.push_screen(socket, Bnana.BlogEditorScreen, %{draft_id: id, parent: self()})}
   end
 
-  def handle_info({:tap, {:share_draft, id}}, socket) do
-    {:noreply, Actions.await_presenter(close_actions(socket), id)}
-  end
-
-  def handle_info({:bnana_presenter, :busy}, socket),
-    do: {:noreply, Mob.Alert.toast(socket, "Could not open sharing")}
-
-  def handle_info({:bnana_presenter, :ready}, %{assigns: %{pending_presentation: id}} = socket) do
-    socket = Mob.Socket.assign(socket, :pending_presentation, nil)
+  def handle_info({:alert, :share_draft}, %{assigns: %{action_id: id}} = socket)
+      when not is_nil(id) do
+    socket = close_actions(socket)
 
     with draft when not is_nil(draft) <- Enum.find(socket.assigns.drafts, &(&1.id == id)),
          {:ok, path} <- Blogs.export_markdown(draft, Mob.Storage.dir(:cache)) do
@@ -84,7 +91,10 @@ defmodule Bnana.BlogsScreen do
   def handle_info({:mob_share, :error, _}, socket),
     do: {:noreply, Mob.Alert.toast(socket, "Could not share this draft")}
 
-  def handle_info({:tap, {:save_to_bin, id}}, socket) do
+  def handle_info({:alert, :save_to_bin}, %{assigns: %{action_id: id}} = socket)
+      when not is_nil(id) do
+    socket = close_actions(socket)
+
     case Enum.find(socket.assigns.drafts, &(&1.id == id)) do
       nil ->
         {:noreply, socket}
@@ -96,12 +106,13 @@ defmodule Bnana.BlogsScreen do
           "expire" => %{"time" => 7, "unit" => "day"}
         })
 
-        {:noreply, Mob.Alert.toast(close_actions(socket), "Saving to Bin…")}
+        {:noreply, Mob.Alert.toast(socket, "Saving to Bin…")}
     end
   end
 
-  def handle_info({:tap, {:delete_draft, id}}, socket) do
-    {:noreply, Mob.Socket.assign(socket, :pending_delete, id)}
+  def handle_info({:alert, :delete_draft}, %{assigns: %{action_id: id}} = socket)
+      when not is_nil(id) do
+    {:noreply, Mob.Socket.assign(socket, action_id: nil, pending_delete: id)}
   end
 
   def handle_info({:tap, {:confirm_delete, id}}, socket) do
@@ -171,14 +182,6 @@ defmodule Bnana.BlogsScreen do
 
   defp actions(%{pending_delete: id}) when not is_nil(id),
     do: Actions.confirm("Delete this draft?", {:confirm_delete, id})
-
-  defp actions(%{action_id: id}) when not is_nil(id) do
-    Actions.sheet("Draft actions", [
-      Actions.button("Save to bin", {:save_to_bin, id}, :primary, "save_to_bin_#{id}"),
-      Actions.button("Share Markdown", {:share_draft, id}, :secondary),
-      Actions.button("Delete", {:delete_draft, id}, :error)
-    ])
-  end
 
   defp actions(_), do: []
 

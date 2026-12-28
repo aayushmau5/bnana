@@ -22,6 +22,8 @@ defmodule Bnana.MixProject do
     [
       {:mob, "~> 0.9.48"},
       {:mob_camera, "~> 0.2.0"},
+      {:mob_photos, "~> 0.3.0"},
+      {:mob_secure_store, "~> 0.1.0"},
       {:mob_dev, "~> 0.7.45", only: :dev, runtime: false},
       {:ecto_sqlite3, "~> 0.27.0"},
       {:phoenix_socket_client, "~> 0.10.0"},

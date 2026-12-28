@@ -53,6 +53,10 @@
     <string>Bnana uses the microphone for audio recording.</string>
     <key>NSCameraUsageDescription</key>
     <string>Bnana uses the camera to add photos to your Memory Book.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Bnana uses the photos you choose for Memory Book entries and website uploads.</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>Bnana can save a copy of a photo to your library when you choose to save it.</string>
     <key>UIUserInterfaceStyle</key>
     <string>Dark</string>
     <key>UILaunchScreen</key>

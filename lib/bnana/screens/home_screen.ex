@@ -24,6 +24,8 @@ defmodule Bnana.HomeScreen do
       RemoteUI.menu_row("Saved Links", "link", 0xFF007AFF, :open_saved_links)
     ]
 
+    photos = RemoteUI.menu_row("Photos", "photo.stack.fill", 0xFF32ADE6, :open_photos)
+
     phoenix =
       RemoteUI.menu_row(
         "Phoenix",
@@ -51,7 +53,7 @@ defmodule Bnana.HomeScreen do
         <Spacer size={28} />
         {RemoteUI.eyebrow("Website")}
         <Spacer size={8} />
-        {RemoteUI.group([phoenix])}
+        {RemoteUI.group([photos, phoenix], 58)}
         <Spacer size={40} />
       </Column>
     </Scroll>
@@ -72,6 +74,10 @@ defmodule Bnana.HomeScreen do
 
   def handle_info({:tap, :open_phoenix}, socket) do
     {:noreply, Mob.Socket.push_screen(socket, Bnana.PhoenixScreen)}
+  end
+
+  def handle_info({:tap, :open_photos}, socket) do
+    {:noreply, Mob.Socket.push_screen(socket, Bnana.PhotosScreen)}
   end
 
   def handle_info({:tap, :open_saved_links}, socket) do

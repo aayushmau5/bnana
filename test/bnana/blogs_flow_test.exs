@@ -57,7 +57,7 @@ defmodule Bnana.BlogsFlowTest do
     {:ok, written_draft} = Blogs.create_draft(%{title: "Keep moving", body: "Until deleted."})
 
     view = mount_screen(BlogsScreen)
-    view = render_info(view, {:tap, {:delete_draft, empty_draft.id}})
+    view = view |> render_info({:tap, {:actions, empty_draft.id}}) |> answer_alert("Delete")
     assert assigns(view).pending_delete == empty_draft.id
     assert text(view) =~ "Delete this draft?"
     view = render_info(view, {:tap, {:confirm_delete, empty_draft.id}})
@@ -65,7 +65,8 @@ defmodule Bnana.BlogsFlowTest do
     assert_raise Ecto.NoResultsError, fn -> Blogs.get_draft!(empty_draft.id) end
 
     view
-    |> render_info({:tap, {:delete_draft, written_draft.id}})
+    |> render_info({:tap, {:actions, written_draft.id}})
+    |> answer_alert("Delete")
     |> render_info({:tap, {:confirm_delete, written_draft.id}})
 
     assert Blogs.list_drafts() == []
@@ -79,9 +80,9 @@ defmodule Bnana.BlogsFlowTest do
     assert_renderable(view)
     view = render_info(view, {:tap, {:actions, draft.id}})
     assert_renderable(view)
-    assert find(view, :sheet)
-    assert find(view, :button, text: "Share Markdown")
-    assert find(view, :button, id: "save_to_bin_#{draft.id}")
+    assert [%{kind: :action_sheet, buttons: buttons}] = alerts(view)
+    assert Enum.map(buttons, & &1.label) == ["Save to bin", "Share Markdown", "Delete", "Cancel"]
+    assert assigns(answer_alert(view, "Cancel")).action_id == nil
   end
 
   test "Markdown sharing includes title and original formatting", %{cache: cache} do

@@ -6,12 +6,13 @@ defmodule Bnana.RemoteUI do
   @display_font :default
   @ui_font :default
 
-  def header(title, action \\ nil) do
+  def header(title, action \\ nil, subtitle \\ nil) do
     back = {self(), :back}
 
     trailing =
       case action do
         nil -> ~MOB(<Box width={48} height={48} />)
+        %{type: :native_view} = view -> view
         {symbol, label, tag} -> icon_button(symbol, label, tag)
       end
 
@@ -38,9 +39,18 @@ defmodule Bnana.RemoteUI do
           text_align="center"
           fill_width={true}
         />
+        {header_subtitle(subtitle)}
       </Column>
       {trailing}
     </Row>
+    """
+  end
+
+  defp header_subtitle(nil), do: []
+
+  defp header_subtitle(text) do
+    ~MOB"""
+    <Text text={text} text_size={12} text_color={:muted} text_align="center" fill_width={true} />
     """
   end
 
@@ -59,8 +69,14 @@ defmodule Bnana.RemoteUI do
     """
   end
 
-  def eyebrow(label) do
-    ~MOB(<Text text={label} text_size={15} font_weight="semibold" text_color={:muted} padding_left={12} />)
+  def eyebrow(label, inset \\ 12) do
+    ~MOB(<Text
+  text={label}
+  text_size={15}
+  font_weight="semibold"
+  text_color={:muted}
+  padding_left={inset}
+/>)
   end
 
   def group(rows, inset \\ 16) do
