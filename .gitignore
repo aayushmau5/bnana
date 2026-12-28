@@ -12,6 +12,11 @@ erl_crash.dump
 mob.local.exs
 
 # Signing secrets — NEVER commit
+*.mobileprovision
+*.p12
+*.app/
+*.appex/
+__pycache__/
 android/keystore.properties
 android/*.keystore
 

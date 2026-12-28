@@ -354,7 +354,33 @@ defmodule Mix.Tasks.Bnana.Widget.Deploy do
   end
 
   defp install!(app_path, device_id, restart?) do
-    command!("xcrun", ["devicectl", "device", "install", "app", "--device", device_id, app_path])
+    app = Path.expand(app_path)
+    receipt = Path.join(Path.dirname(app), "bnana-install.json")
+
+    command!("xcrun", [
+      "devicectl",
+      "device",
+      "install",
+      "app",
+      "--device",
+      device_id,
+      app,
+      "--json-output",
+      receipt
+    ])
+
+    # The bundle goes away with the temporary build directory. Keep the last
+    # successful install available to the opt-in per-user renewal job.
+    if File.regular?(Path.expand("~/Library/LaunchAgents/com.aayushmau5.bnana.renew.plist")) do
+      command!("/usr/bin/python3", [
+        "-I",
+        "-B",
+        "scripts/bnana_renew.py",
+        "track",
+        app,
+        receipt
+      ])
+    end
 
     if restart? do
       command!("xcrun", [
