@@ -3,10 +3,10 @@ defmodule Bnana.SavedLinksScreen do
 
   use Mob.Screen
 
-  alias Bnana.{Links, RemoteUI}
+  alias Bnana.{Actions, Links, RemoteUI}
 
-  @display_font "PlayfairDisplay-Regular"
-  @ui_font "ShareTechMono-Regular"
+  @display_font :default
+  @ui_font :mono
 
   def mount(_params, _session, socket) do
     {:ok,
@@ -17,7 +17,7 @@ defmodule Bnana.SavedLinksScreen do
   end
 
   def render(assigns) do
-    content = link_content(assigns.links, assigns.revealed_link_id, assigns.pending_delete)
+    content = link_content(assigns.links)
 
     ~MOB"""
     <Column background={:background} fill_width={true} fill_height={true}>
@@ -32,6 +32,7 @@ defmodule Bnana.SavedLinksScreen do
           </Column>
         </Scroll>
       </Box>
+      {actions(assigns)}
     </Column>
     """
   end
@@ -52,6 +53,12 @@ defmodule Bnana.SavedLinksScreen do
   def handle_info({:tap, {:show_incentives, link_id}}, socket) do
     {:noreply, Mob.Socket.push_screen(socket, Bnana.IncentivesScreen, %{link_id: link_id})}
   end
+
+  def handle_info({:dismiss, :actions}, socket),
+    do: handle_info({:swipe_right, :close_link_actions}, socket)
+
+  def handle_info({:tap, {:reveal_link_actions, _} = tag}, socket),
+    do: handle_info({:swipe_left, tag}, socket)
 
   def handle_info({:swipe_left, {:reveal_link_actions, link_id}}, socket) do
     {:noreply,
@@ -112,7 +119,7 @@ defmodule Bnana.SavedLinksScreen do
     |> Mob.Socket.assign(:pending_delete, nil)
   end
 
-  defp link_content([], _revealed_link_id, _pending_delete) do
+  defp link_content([]) do
     font = @display_font
 
     ~MOB(<Text
@@ -124,10 +131,10 @@ defmodule Bnana.SavedLinksScreen do
 />)
   end
 
-  defp link_content(links, revealed_link_id, pending_delete) do
+  defp link_content(links) do
     cards =
       links
-      |> Enum.map(&link_card(&1, revealed_link_id, pending_delete))
+      |> Enum.map(&link_card/1)
       |> Enum.intersperse(~MOB(<Spacer size={10} />))
 
     ~MOB(<Column fill_width={true}>
@@ -135,7 +142,7 @@ defmodule Bnana.SavedLinksScreen do
 </Column>)
   end
 
-  defp link_card(link, revealed_link_id, pending_delete) do
+  defp link_card(link) do
     title = if link.title in [nil, ""], do: link.url, else: link.title
     title_color = if link.read_at, do: :muted, else: :on_surface
     reveal = {self(), {:reveal_link_actions, link.id}}
@@ -177,21 +184,20 @@ defmodule Bnana.SavedLinksScreen do
           padding_top={:space_xs}
         />
         <Spacer size={14} />
-        {link_actions(link, revealed_link_id == link.id)}
-        {delete_confirmation(link.id, pending_delete)}
+        {link_actions(link)}
       </Column>
     </Box>
     """
   end
 
-  defp link_actions(link, false) do
+  defp link_actions(link) do
     incentives = {self(), {:show_incentives, link.id}}
     open = {self(), {:open_link, link.url}}
     incentives_id = "link_incentives_#{link.id}"
     ui_font = @ui_font
 
     ~MOB"""
-    <Row fill_width={true}>
+    <Wrap fill_width={true} spacing={8} run_spacing={8}>
       <Button
         id={incentives_id}
         text="Incentives"
@@ -199,73 +205,45 @@ defmodule Bnana.SavedLinksScreen do
         font={ui_font}
         background={:primary}
         text_color={:on_primary}
-        weight={1}
         on_tap={incentives}
       />
-      <Spacer size={10} />
       <Button
         text="Open  ↗"
         text_size={:sm}
         font={ui_font}
         background={:surface_raised}
         text_color={:on_surface}
-        weight={1}
         on_tap={open}
       />
-    </Row>
+      {Actions.button("More", {:reveal_link_actions, link.id})}
+    </Wrap>
     """
   end
 
-  defp link_actions(link, true) do
-    mark_read? = is_nil(link.read_at)
-    toggle = {self(), {:set_link_read, link.id, mark_read?}}
-    copy = {self(), {:copy_link, link.url}}
-    delete = {self(), {:delete_link, link.id}}
-    toggle_id = "link_read_#{link.id}"
-    copy_id = "link_copy_#{link.id}"
-    delete_id = "link_delete_#{link.id}"
-    toggle_text = if mark_read?, do: "✓ Read", else: "Unread"
-    toggle_background = if mark_read?, do: :primary, else: :surface_raised
-    toggle_color = if mark_read?, do: :on_primary, else: :on_surface
-    ui_font = @ui_font
+  defp actions(%{pending_delete: id}) when not is_nil(id),
+    do: Actions.confirm("Delete this link?", {:confirm_delete, id})
 
-    ~MOB"""
-    <Row fill_width={true}>
-      <Button
-        id={toggle_id}
-        text={toggle_text}
-        text_size={:sm}
-        font={ui_font}
-        background={toggle_background}
-        text_color={toggle_color}
-        weight={1}
-        on_tap={toggle}
-      />
-      <Spacer size={8} />
-      <Button
-        id={copy_id}
-        text="Copy"
-        text_size={:sm}
-        font={ui_font}
-        background={:surface_raised}
-        text_color={:on_surface}
-        weight={1}
-        on_tap={copy}
-      />
-      <Spacer size={8} />
-      <Box
-        id={delete_id}
-        background={:error}
-        corner_radius={:radius_md}
-        padding={:space_sm}
-        weight={1}
-        align="center"
-        on_tap={delete}
-      >
-        <Icon name="trash" text="Delete link" text_size={20} text_color={:on_error} />
-      </Box>
-    </Row>
-    """
+  defp actions(%{revealed_link_id: nil}), do: []
+
+  defp actions(%{revealed_link_id: id, links: links}) do
+    case Enum.find(links, &(&1.id == id)) do
+      nil ->
+        []
+
+      link ->
+        read = is_nil(link.read_at)
+
+        Actions.sheet("Link actions", [
+          Actions.button(
+            if(read, do: "Mark read", else: "Mark unread"),
+            {:set_link_read, id, read},
+            :primary,
+            "link_read_#{id}"
+          ),
+          Actions.button("Copy", {:copy_link, link.url}, :on_surface, "link_copy_#{id}"),
+          Actions.button("Delete", {:delete_link, id}, :error, "link_delete_#{id}")
+        ])
+    end
   end
 
   defp read_badge(nil), do: []
@@ -275,41 +253,4 @@ defmodule Bnana.SavedLinksScreen do
 
     ~MOB(<Text text="✓ READ  " text_size={:xs} font={font} text_color={:primary} />)
   end
-
-  defp delete_confirmation(id, id) do
-    ui_font = @ui_font
-    keep = {self(), :cancel_delete}
-    delete = {self(), {:confirm_delete, id}}
-
-    ~MOB"""
-    <Column fill_width={true}>
-      <Spacer size={12} />
-      <Text text="Delete this link?" text_size={:sm} font={ui_font} text_color={:error} />
-      <Spacer size={8} />
-      <Row fill_width={true}>
-        <Button
-          text="Keep"
-          text_size={:sm}
-          font={ui_font}
-          background={:surface_raised}
-          text_color={:on_surface}
-          weight={1}
-          on_tap={keep}
-        />
-        <Spacer size={10} />
-        <Button
-          text="Delete"
-          text_size={:sm}
-          font={ui_font}
-          background={:error}
-          text_color={:on_error}
-          weight={1}
-          on_tap={delete}
-        />
-      </Row>
-    </Column>
-    """
-  end
-
-  defp delete_confirmation(_id, _pending_delete), do: []
 end

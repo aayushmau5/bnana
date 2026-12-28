@@ -5,19 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <style>
       @font-face {
-        font-family: "Playfair";
-        src: local("PlayfairDisplay-Regular"), url("../../fonts/PlayfairDisplay-Regular.ttf") format("truetype");
+        font-family: "IBM Plex Sans";
+        src: local("IBMPlexSans"), url("../../fonts/IBMPlexSans.ttf") format("truetype");
       }
 
       @font-face {
-        font-family: "Playfair";
-        src: local("PlayfairDisplay-Italic"), url("../../fonts/PlayfairDisplay-Italic.ttf") format("truetype");
+        font-family: "IBM Plex Sans";
+        src: local("IBMPlexSans-Italic"), url("../../fonts/IBMPlexSans-Italic.ttf") format("truetype");
         font-style: italic;
       }
 
       @font-face {
-        font-family: "Share Tech Mono";
-        src: local("ShareTechMono-Regular"), url("../../fonts/ShareTechMono-Regular.ttf") format("truetype");
+        font-family: "Fira Code";
+        src: local("FiraCode-Regular"), url("../../fonts/FiraCode-Regular.ttf") format("truetype");
       }
 
       :root {
@@ -31,8 +31,8 @@
         --accent: #4d9375;
         --accent-soft: #e6cc77;
         --danger: #cb7676;
-        --mono: "Share Tech Mono", ui-monospace, monospace;
-        --serif: "Playfair", Georgia, serif;
+        --mono: "Fira Code", ui-monospace, monospace;
+        --sans: "IBM Plex Sans", system-ui, sans-serif;
       }
 
       * { box-sizing: border-box; }
@@ -46,7 +46,7 @@
       }
 
       body {
-        font-family: var(--serif);
+        font-family: var(--sans);
         overscroll-behavior: none;
         overflow-y: auto;
       }
@@ -124,7 +124,7 @@
         outline: none;
         background: transparent;
         color: var(--text);
-        font-family: var(--serif);
+        font-family: var(--sans);
         font-size: clamp(28px, 7.5vw, 40px);
         font-weight: 700;
         line-height: 1.12;
@@ -186,7 +186,7 @@
         line-height: 1;
       }
 
-      .preview { padding: 2px 2px 80px; }
+      .preview { padding: 2px 2px 80px; font: -apple-system-body; font-family: var(--sans); }
 
       .preview h1 {
         margin: 8px 0 28px;
@@ -201,11 +201,11 @@
         line-height: 1.18;
       }
 
-      .preview h2 { font-size: 30px; }
-      .preview h3 { font-size: 24px; }
+      .preview h2 { font-size: 1.76em; }
+      .preview h3 { font-size: 1.41em; }
       .preview p, .preview li {
         color: var(--text);
-        font-size: 18px;
+        font-size: 1.06em;
         line-height: 1.75;
       }
 
@@ -286,7 +286,7 @@
         background: var(--surface);
       }
 
-      .sheet-title { margin: 0 0 4px; font-size: 24px; }
+      .sheet-title { margin: 0 0 4px; font-size: 1.41em; }
       .sheet-help { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
       .component-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
       .component-option {

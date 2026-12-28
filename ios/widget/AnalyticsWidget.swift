@@ -15,11 +15,11 @@ enum BnanaColor {
 
 private extension Font {
     static func bnanaDisplay(_ size: CGFloat) -> Font {
-        .custom("PlayfairDisplay-Regular", size: size)
+        .custom("IBMPlexSans", size: size)
     }
 
     static func bnanaMono(_ size: CGFloat) -> Font {
-        .custom("ShareTechMono-Regular", size: size)
+        .custom("FiraCode-Regular", size: size)
     }
 }
 

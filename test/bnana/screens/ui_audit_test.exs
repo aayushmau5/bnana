@@ -1,5 +1,31 @@
 defmodule Bnana.UIAuditTest do
-  use Mob.ScreenCase, async: true
+  use Mob.ScreenCase, async: false
+
+  # Run Mob's real token resolution, event registration and JSON encoder in BEAM.
+  defmodule TestBridge do
+    def clear_taps, do: :ok
+    def set_transition(_animation), do: :ok
+    def register_tap(_handler), do: System.unique_integer([:positive])
+    def set_root(json), do: send(self(), {:tree, json})
+  end
+
+  setup do
+    previous = Mob.Theme.current()
+    Mob.Theme.set(Bnana.Theme)
+    on_exit(fn -> Mob.Theme.set(previous) end)
+  end
+
+  test "the renderer resolves bundled faces and sheet events for iOS" do
+    sheet =
+      Bnana.Actions.sheet("New memory", [Bnana.Actions.button("Take a photo", :capture_photo)])
+
+    assert {:ok, :json_tree} = Mob.Renderer.render(sheet, :ios, TestBridge)
+    assert_received {:tree, json}
+    assert json =~ "IBMPlexSans"
+    assert json =~ "FiraCode-Regular"
+    assert json =~ "on_dismiss"
+    assert json =~ "on_tap"
+  end
 
   test "all screens render native-supported trees with empty or missing content" do
     screens = [
@@ -30,7 +56,8 @@ defmodule Bnana.UIAuditTest do
     ]
 
     for {screen, assigns} <- screens do
-      assert_renderable(screen.render(assigns), extra: [:icon, :canvas])
+      tree = assert_renderable(screen.render(assigns))
+      assert {:ok, :json_tree} = Mob.Renderer.render(tree, :ios, TestBridge)
     end
   end
 

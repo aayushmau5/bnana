@@ -5,8 +5,8 @@ defmodule Bnana.BinScreen do
 
   alias Bnana.{PhoenixClient, RemoteUI}
 
-  @display_font "PlayfairDisplay-Regular"
-  @ui_font "ShareTechMono-Regular"
+  @display_font :default
+  @ui_font :mono
 
   def mount(_params, _session, socket) do
     PhoenixClient.subscribe()
@@ -19,6 +19,10 @@ defmodule Bnana.BinScreen do
   end
 
   def render(assigns) do
+    Bnana.Panes.render(assigns, list(assigns), Bnana.BinDetailScreen, "Select a paste")
+  end
+
+  defp list(assigns) do
     content = paste_content(assigns)
 
     ~MOB"""
@@ -48,13 +52,24 @@ defmodule Bnana.BinScreen do
 
   def handle_info({:tap, {:open_bin, id}}, socket) do
     case Enum.find(socket.assigns.pastes || [], &(&1["id"] == id)) do
-      nil -> {:noreply, socket}
-      paste -> {:noreply, Mob.Socket.push_screen(socket, Bnana.BinDetailScreen, %{record: paste})}
+      nil ->
+        {:noreply, socket}
+
+      paste ->
+        if Bnana.Panes.wide?(socket.assigns) do
+          {:noreply, Bnana.Panes.select(socket, :record, paste)}
+        else
+          {:noreply, Mob.Socket.push_screen(socket, Bnana.BinDetailScreen, %{record: paste})}
+        end
     end
   end
 
   def handle_info({:phoenix_reply, _ref, "bin", "get-all", {:ok, pastes}}, socket) do
-    {:noreply, socket |> Mob.Socket.assign(:pastes, pastes) |> Mob.Socket.assign(:error, nil)}
+    {:noreply,
+     socket
+     |> Bnana.Panes.refresh(pastes)
+     |> Mob.Socket.assign(:pastes, pastes)
+     |> Mob.Socket.assign(:error, nil)}
   end
 
   def handle_info({:phoenix_reply, _ref, "bin", "get-all", {:error, reason}}, socket) do
@@ -70,6 +85,10 @@ defmodule Bnana.BinScreen do
   def handle_info({:phoenix_status, %{status: :connected}}, socket) do
     load_pastes()
     {:noreply, socket}
+  end
+
+  def handle_info(message, %{assigns: %{embedded: true}} = socket) do
+    Bnana.BinDetailScreen.handle_info(message, socket)
   end
 
   def handle_info(_message, socket), do: {:noreply, socket}

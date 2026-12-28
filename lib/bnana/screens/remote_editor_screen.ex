@@ -33,6 +33,16 @@ defmodule Bnana.RemoteEditorScreen do
     """
   end
 
+  def handle_back(%{assigns: a} = socket) do
+    changed =
+      a.title != (a.record["title"] || "") or a.body != editor_body(a.kind, a.record) or
+        a.expiry != "day"
+
+    Bnana.Actions.back(socket, changed)
+  end
+
+  def handle_info({:alert, :discard}, socket), do: {:noreply, Mob.Socket.pop_screen(socket)}
+
   def handle_info({:webview, :message, json}, socket) when is_binary(json) do
     case JSON.decode(json) do
       {:ok, message} when is_map(message) -> handle_editor_message(message, socket)
@@ -97,7 +107,7 @@ defmodule Bnana.RemoteEditorScreen do
   end
 
   defp handle_editor_message(%{"event" => "back"}, socket) do
-    {:noreply, Mob.Socket.pop_screen(socket)}
+    Bnana.Actions.back_button(handle_back(socket))
   end
 
   defp handle_editor_message(_message, socket), do: {:noreply, socket}

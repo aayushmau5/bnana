@@ -34,7 +34,8 @@ defmodule Bnana.DeepLinks do
           GenServer.call(screen, {:navigate, {:push, Bnana.SavedLinksScreen, %{}}})
         end
 
-        GenServer.call(screen, {:navigate, {:push, Bnana.LinkCaptureScreen, %{url: url}}})
+        params = %{url: url, parent: Mob.Screen.get_screen_pid(screen)}
+        GenServer.call(screen, {:navigate, {:push, Bnana.LinkCaptureScreen, params}})
 
       _other ->
         :ok

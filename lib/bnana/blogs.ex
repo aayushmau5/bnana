@@ -22,5 +22,14 @@ defmodule Bnana.Blogs do
     |> Repo.update()
   end
 
+  @doc "Writes a Markdown copy in the cache for the system share sheet."
+  def export_markdown(%BlogDraft{} = draft, cache) do
+    path = Path.join(cache, "draft-#{draft.id}.md")
+    title = String.trim(draft.title || "")
+    heading = if title == "", do: "", else: "# #{title}\n\n"
+
+    with :ok <- File.write(path, [heading, draft.body || ""]), do: {:ok, path}
+  end
+
   def delete_draft(%BlogDraft{} = draft), do: Repo.delete(draft)
 end

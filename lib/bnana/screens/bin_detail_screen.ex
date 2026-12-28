@@ -3,10 +3,10 @@ defmodule Bnana.BinDetailScreen do
 
   use Mob.Screen
 
-  alias Bnana.{PhoenixClient, RemoteUI}
+  alias Bnana.{Actions, PhoenixClient, RemoteUI}
 
-  @display_font "PlayfairDisplay-Regular"
-  @ui_font "ShareTechMono-Regular"
+  @display_font :default
+  @ui_font :mono
 
   def mount(params, _session, socket) do
     record = Map.get(params, :record, %{})
@@ -27,7 +27,7 @@ defmodule Bnana.BinDetailScreen do
 
     ~MOB"""
     <Column background={:background} fill_width={true} fill_height={true}>
-      {RemoteUI.header("Paste")}
+      {Bnana.Panes.header(assigns, "Paste")}
       <Box background={:background} fill_width={true} fill_height={true} align="top">
         <Scroll id="bin_detail_scroll" background={:background}>
           <Column padding={:space_lg} fill_width={true}>
@@ -56,38 +56,34 @@ defmodule Bnana.BinDetailScreen do
             >
               <Text
                 text={content}
-                text_size={:sm}
+                text_size={:base}
                 font={ui_font}
                 text_color={:on_surface}
                 line_height={1.5}
               />
             </Box>
             <Spacer size={16} />
-            <Row fill_width={true}>
-              {action_button("Copy", :copy, :surface_raised, :primary)}
-              <Spacer size={8} />
-              {action_button("Share", :share, :surface_raised, :secondary)}
-            </Row>
-            <Spacer size={8} />
-            <Row fill_width={true}>
-              {action_button("Edit", :edit, :primary, :on_primary)}
-              <Spacer size={8} />
-              {action_button("Delete", :delete, :surface, :error)}
-            </Row>
-            {delete_confirmation(assigns.confirm_delete)}
+            {Actions.button("Paste actions", :paste_actions)}
             <Spacer size={:space_xl} />
           </Column>
         </Scroll>
       </Box>
+      {actions(assigns)}
     </Column>
     """
   end
 
   def handle_info({:tap, :back}, socket), do: {:noreply, Mob.Socket.pop_screen(socket)}
 
+  def handle_info({:tap, :paste_actions}, socket),
+    do: {:noreply, Mob.Socket.assign(socket, :show_actions, true)}
+
+  def handle_info({:dismiss, :actions}, socket), do: {:noreply, close_actions(socket)}
+
   def handle_info({:tap, :copy}, socket) do
     socket =
       socket
+      |> close_actions()
       |> Mob.Clipboard.put(socket.assigns.record["content"] || "")
       |> Mob.Alert.toast("Copied")
 
@@ -95,12 +91,22 @@ defmodule Bnana.BinDetailScreen do
   end
 
   def handle_info({:tap, :share}, socket) do
-    {:noreply, Mob.Share.text(socket, socket.assigns.record["content"] || "")}
+    {:noreply,
+     Actions.await_presenter(close_actions(socket), socket.assigns.record["content"] || "")}
+  end
+
+  def handle_info({:bnana_presenter, :ready}, %{assigns: %{pending_presentation: text}} = socket)
+      when is_binary(text) do
+    {:noreply, socket |> Mob.Socket.assign(:pending_presentation, nil) |> Mob.Share.text(text)}
+  end
+
+  def handle_info({:bnana_presenter, :busy}, socket) do
+    {:noreply, Mob.Alert.toast(socket, "Could not open sharing")}
   end
 
   def handle_info({:tap, :edit}, socket) do
     params = %{kind: :edit_bin, record: socket.assigns.record}
-    {:noreply, Mob.Socket.push_screen(socket, Bnana.RemoteEditorScreen, params)}
+    {:noreply, Mob.Socket.push_screen(close_actions(socket), Bnana.RemoteEditorScreen, params)}
   end
 
   def handle_info({:tap, :delete}, socket) do
@@ -113,12 +119,18 @@ defmodule Bnana.BinDetailScreen do
 
   def handle_info({:tap, :confirm_delete}, socket) do
     PhoenixClient.request("bin", "delete", %{"id" => socket.assigns.record["id"]})
-    {:noreply, socket}
+    {:noreply, close_actions(socket)}
   end
 
   def handle_info({:phoenix_reply, _ref, "bin", "delete", {:ok, %{"status" => "OK"}}}, socket) do
     socket = Mob.Alert.toast(socket, "Deleted")
-    {:noreply, Mob.Socket.pop_screen(socket)}
+
+    if socket.assigns[:embedded] do
+      PhoenixClient.request("bin", "get-all")
+      {:noreply, Bnana.Panes.clear(socket)}
+    else
+      {:noreply, Mob.Socket.pop_screen(socket)}
+    end
   end
 
   def handle_info({:phoenix_reply, _ref, "bin", "delete", result}, socket) do
@@ -127,46 +139,20 @@ defmodule Bnana.BinDetailScreen do
 
   def handle_info(_message, socket), do: {:noreply, socket}
 
-  defp action_button(label, tag, background, text_color) do
-    tap = {self(), tag}
-    font = @ui_font
-    ~MOB(<Button
-  text={label}
-  font={font}
-  background={background}
-  text_color={text_color}
-  weight={1}
-  on_tap={tap}
-/>)
+  defp close_actions(socket),
+    do: Mob.Socket.assign(socket, show_actions: false, confirm_delete: false)
+
+  defp actions(%{confirm_delete: true}),
+    do: Actions.confirm("Delete this paste?", :confirm_delete)
+
+  defp actions(%{show_actions: true}) do
+    Actions.sheet("Paste actions", [
+      Actions.button("Copy", :copy),
+      Actions.button("Share", :share, :secondary),
+      Actions.button("Edit", :edit),
+      Actions.button("Delete", :delete, :error)
+    ])
   end
 
-  defp delete_confirmation(false), do: []
-
-  defp delete_confirmation(true) do
-    font = @ui_font
-
-    ~MOB"""
-    <Column fill_width={true}>
-      <Spacer size={12} />
-      <Box
-        background={:surface_raised}
-        border_color={:error}
-        border_width={1}
-        corner_radius={:radius_md}
-        padding={:space_md}
-        fill_width={true}
-      >
-        <Column fill_width={true}>
-          <Text text="Delete this paste?" text_size={:sm} font={font} text_color={:on_surface} />
-          <Spacer size={10} />
-          <Row fill_width={true}>
-            {action_button("Keep", :cancel_delete, :surface, :on_surface)}
-            <Spacer size={8} />
-            {action_button("Delete", :confirm_delete, :error, :on_error)}
-          </Row>
-        </Column>
-      </Box>
-    </Column>
-    """
-  end
+  defp actions(_), do: []
 end

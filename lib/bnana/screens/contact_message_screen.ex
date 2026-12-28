@@ -5,8 +5,8 @@ defmodule Bnana.ContactMessageScreen do
 
   alias Bnana.RemoteUI
 
-  @display_font "PlayfairDisplay-Regular"
-  @ui_font "ShareTechMono-Regular"
+  @display_font :default
+  @ui_font :mono
 
   def mount(params, _session, socket) do
     record = Map.get(params, :record, %{})
@@ -23,7 +23,7 @@ defmodule Bnana.ContactMessageScreen do
 
     ~MOB"""
     <Column background={:background} fill_width={true} fill_height={true}>
-      {RemoteUI.header("Message")}
+      {Bnana.Panes.header(assigns, "Message")}
       <Box background={:background} fill_width={true} fill_height={true} align="top">
         <Scroll id="contact_message_scroll" background={:background}>
           <Column padding={:space_lg} fill_width={true}>

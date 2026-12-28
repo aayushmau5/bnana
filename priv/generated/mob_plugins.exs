@@ -3,18 +3,20 @@
 # The activated plugins' tier-3/4 contributions, read at boot by Mob.Plugins.
 # Regenerated whenever `config :mob, :plugins` changes (the deploy/regen hook).
 %{
+  composites: [],
+  default_font: nil,
+  default_style: nil,
+  lifecycle: [],
   nifs: [:mob_camera_nif],
-  settings: [],
+  notification_handlers: [],
+  plugins: [:mob_camera],
   screens: [
     %{
+      default_route: "/mob_camera/demo",
       module: MobCamera.DemoScreen,
-      plugin: :mob_camera,
-      default_route: "/mob_camera/demo"
+      plugin: :mob_camera
     }
   ],
-  notification_handlers: [],
-  lifecycle: [],
-  styles: [],
-  default_style: nil,
-  composites: []
+  settings: [],
+  styles: []
 }

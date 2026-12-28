@@ -2,10 +2,9 @@ defmodule Bnana.HomeScreen do
   @moduledoc "Landing screen for Bnana."
   use Mob.Screen
 
-  @regular_font "PlayfairDisplay-Regular"
-  @italic_font "PlayfairDisplay-Italic"
-  @mono_font "ShareTechMono-Regular"
-  @hero_width 430
+  @regular_font :default
+  @italic_font :italic
+  @mono_font :mono
   @hero_height 252
   @fade_steps 36
   @fade_step_height 2
@@ -263,19 +262,18 @@ defmodule Bnana.HomeScreen do
   def handle_info(_message, socket), do: {:noreply, socket}
 
   defp hero(image_path, regular_font, italic_font) do
-    width = @hero_width
     height = @hero_height
 
     ~MOB"""
-    <Box background={:background} width={width} height={height} align="bottom">
+    <Box background={:background} fill_width={true} height={height} align="bottom">
       <Image
         id="home-hero-image"
         src={image_path}
-        width={width}
+        fill_width={true}
         height={height}
         content_mode="fill"
       />
-      <Column>
+      <Column fill_width={true}>
         {fade_strips()}
       </Column>
       <Column fill_width={true} fill_height={true} padding={:space_lg}>
@@ -307,14 +305,13 @@ defmodule Bnana.HomeScreen do
   end
 
   defp fade_strips do
-    width = @hero_width
     step_height = @fade_step_height
 
     for step <- 1..@fade_steps do
       alpha = round(255 * step / @fade_steps)
       color = alpha * 0x01000000 + 0x121212
 
-      ~MOB(<Box background={color} width={width} height={step_height} />)
+      ~MOB(<Box background={color} fill_width={true} height={step_height} />)
     end
   end
 

@@ -31,7 +31,7 @@ defmodule Bnana.LastTimeScreen do
           <Column padding={:space_lg} fill_width={true}>
             <Text
               text="a little memory for everyday life."
-              font="PlayfairDisplay-Italic"
+              font={:italic}
               text_size={:lg}
               text_color={:muted}
             />
@@ -190,7 +190,7 @@ defmodule Bnana.LastTimeScreen do
       if assigns.items == [],
         do: ~MOB(<Text
   text="When did you last…? Add a chore, a little care, or something you love. Then log whenever it happens."
-  font="PlayfairDisplay-Regular"
+  font={:default}
   text_size={:xl}
   text_color={:muted}
   padding={:space_lg}
@@ -239,15 +239,10 @@ defmodule Bnana.LastTimeScreen do
         fill_width={true}
       >
         <Column fill_width={true}>
-          <Text
-            text={item["name"]}
-            font="PlayfairDisplay-Regular"
-            text_size={:xl}
-            text_color={:on_surface}
-          />
+          <Text text={item["name"]} font={:default} text_size={:xl} text_color={:on_surface} />
           <Text
             text={elapsed}
-            font="ShareTechMono-Regular"
+            font={:mono}
             text_size={:lg}
             text_color={color}
             padding_top={:space_sm}
@@ -325,7 +320,7 @@ defmodule Bnana.LastTimeScreen do
     color = if primary, do: :on_primary, else: :primary
     ~MOB(<Button
   text={text}
-  font="ShareTechMono-Regular"
+  font={:mono}
   text_size={:sm}
   background={background}
   text_color={color}

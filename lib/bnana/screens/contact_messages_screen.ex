@@ -5,8 +5,8 @@ defmodule Bnana.ContactMessagesScreen do
 
   alias Bnana.{PhoenixClient, RemoteUI}
 
-  @display_font "PlayfairDisplay-Regular"
-  @ui_font "ShareTechMono-Regular"
+  @display_font :default
+  @ui_font :mono
 
   def mount(_params, _session, socket) do
     PhoenixClient.subscribe()
@@ -15,6 +15,10 @@ defmodule Bnana.ContactMessagesScreen do
   end
 
   def render(assigns) do
+    Bnana.Panes.render(assigns, list(assigns), Bnana.ContactMessageScreen, "Select a message")
+  end
+
+  defp list(assigns) do
     content = message_content(assigns)
 
     ~MOB"""
@@ -42,12 +46,21 @@ defmodule Bnana.ContactMessagesScreen do
         {:noreply, socket}
 
       message ->
-        {:noreply, Mob.Socket.push_screen(socket, Bnana.ContactMessageScreen, %{record: message})}
+        if Bnana.Panes.wide?(socket.assigns) do
+          {:noreply, Bnana.Panes.select(socket, :record, message)}
+        else
+          {:noreply,
+           Mob.Socket.push_screen(socket, Bnana.ContactMessageScreen, %{record: message})}
+        end
     end
   end
 
   def handle_info({:phoenix_reply, _ref, "contact-messages", "get-all", {:ok, messages}}, socket) do
-    {:noreply, socket |> Mob.Socket.assign(:messages, messages) |> Mob.Socket.assign(:error, nil)}
+    {:noreply,
+     socket
+     |> Bnana.Panes.refresh(messages)
+     |> Mob.Socket.assign(:messages, messages)
+     |> Mob.Socket.assign(:error, nil)}
   end
 
   def handle_info({:phoenix_reply, _ref, "contact-messages", "get-all", {:error, reason}}, socket) do
@@ -57,6 +70,10 @@ defmodule Bnana.ContactMessagesScreen do
   def handle_info({:phoenix_status, %{status: :connected}}, socket) do
     load_messages()
     {:noreply, socket}
+  end
+
+  def handle_info(message, %{assigns: %{embedded: true}} = socket) do
+    Bnana.ContactMessageScreen.handle_info(message, socket)
   end
 
   def handle_info(_message, socket), do: {:noreply, socket}

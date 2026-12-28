@@ -3,9 +3,9 @@ defmodule Bnana.RemoteUI do
 
   import Mob.Sigil
 
-  @display_font "PlayfairDisplay-Regular"
-  @italic_font "PlayfairDisplay-Italic"
-  @ui_font "ShareTechMono-Regular"
+  @display_font :default
+  @italic_font :italic
+  @ui_font :mono
 
   def header(title) do
     display_font = @display_font

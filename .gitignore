@@ -9,7 +9,7 @@
 *.so
 *.a
 erl_crash.dump
-mob.exs
+mob.local.exs
 
 # Signing secrets — NEVER commit
 android/keystore.properties

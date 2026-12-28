@@ -5,8 +5,10 @@ defmodule Bnana.AnalyticsScreen do
 
   alias Bnana.{PhoenixClient, RemoteUI}
 
-  @display_font "PlayfairDisplay-Regular"
-  @ui_font "ShareTechMono-Regular"
+  @left 32
+  @right 280
+  @display_font :default
+  @ui_font :mono
 
   def mount(_params, _session, socket) do
     PhoenixClient.subscribe()
@@ -37,11 +39,28 @@ defmodule Bnana.AnalyticsScreen do
           </Column>
         </Scroll>
       </Box>
+      {day_sheet(assigns)}
     </Column>
     """
   end
 
   def handle_info({:tap, :back}, socket), do: {:noreply, Mob.Socket.pop_screen(socket)}
+
+  def handle_info({:drag, :visits, %{x: x}}, %{assigns: %{daily: [_ | _] = daily}} = socket) do
+    fraction = ((x - @left) / (@right - @left)) |> max(0) |> min(1)
+    index = round(fraction * (length(daily) - 1))
+    {:noreply, Mob.Socket.assign(socket, :day_index, index)}
+  end
+
+  def handle_info({:tap, :visits}, %{assigns: %{daily: [_ | _] = daily}} = socket) do
+    index = socket.assigns[:day_index] || length(daily) - 1
+    {:noreply, Mob.Socket.assign(socket, day_index: index, day_sheet: true)}
+  end
+
+  def handle_info({:dismiss, :day}, socket),
+    do: {:noreply, Mob.Socket.assign(socket, :day_sheet, false)}
+
+  def handle_info({:tap, :close_day}, socket), do: handle_info({:dismiss, :day}, socket)
 
   def handle_info({:tap, :refresh}, socket) do
     refresh()
@@ -58,7 +77,9 @@ defmodule Bnana.AnalyticsScreen do
 
   def handle_info({:phoenix_reply, _ref, "daily-stats", "get-all", {:ok, data}}, socket) do
     {:noreply,
-     socket |> Mob.Socket.assign(:daily, data["stats"] || []) |> Mob.Socket.assign(:error, nil)}
+     socket
+     |> Mob.Socket.assign(daily: data["stats"] || [], day_index: nil, day_sheet: false)
+     |> Mob.Socket.assign(:error, nil)}
   end
 
   def handle_info({:phoenix_reply, _ref, "devices", "get-all", {:ok, devices}}, socket) do
@@ -105,7 +126,7 @@ defmodule Bnana.AnalyticsScreen do
       {error}
       {stats_section(assigns.stats)}
       <Spacer size={28} />
-      {daily_section(assigns.daily)}
+      {daily_section(assigns.daily, assigns[:day_index])}
       <Spacer size={28} />
       {devices_section(assigns.devices)}
       <Spacer size={24} />
@@ -126,11 +147,10 @@ defmodule Bnana.AnalyticsScreen do
     <Column fill_width={true}>
       {RemoteUI.eyebrow("Totals")}
       <Spacer size={10} />
-      <Row fill_width={true}>
+      <Wrap fill_width={true} spacing={10} run_spacing={10}>
         {metric_card("SITE VIEWS", main["views"])}
-        <Spacer size={10} />
         {metric_card("BATTLESHIP", battleship["views"])}
-      </Row>
+      </Wrap>
     </Column>
     """
   end
@@ -174,9 +194,9 @@ defmodule Bnana.AnalyticsScreen do
       border_width={1}
       corner_radius={:radius_md}
       padding={:space_md}
-      weight={1}
+      fill_width={false}
     >
-      <Column fill_width={true}>
+      <Column>
         <Text
           text={RemoteUI.format_number(value)}
           text_size={:"3xl"}
@@ -234,13 +254,46 @@ defmodule Bnana.AnalyticsScreen do
     """
   end
 
-  defp daily_section(nil), do: RemoteUI.loading("Drawing thirty days…")
+  defp day_label(day), do: "#{day["date"]} · #{RemoteUI.format_number(day["views"] || 0)} visits"
 
-  defp daily_section(daily) do
+  defp day_sheet(%{day_sheet: true, daily: daily, day_index: index}) do
+    day = Enum.at(daily, index)
+    previous = if index > 0, do: Enum.at(daily, index - 1)
+
+    detail =
+      if previous do
+        delta = (day["views"] || 0) - (previous["views"] || 0)
+        "#{if delta > 0, do: "+"}#{delta} vs previous day"
+      else
+        "First day in this period"
+      end
+
+    Bnana.Actions.sheet(
+      day_label(day),
+      [
+        ~MOB(<Text text={detail} font={:default} text_size={:base} text_color={:muted} />),
+        Bnana.Actions.button("Done", :close_day)
+      ],
+      :day
+    )
+  end
+
+  defp day_sheet(_), do: []
+
+  defp daily_section(nil, _index), do: RemoteUI.loading("Drawing thirty days…")
+
+  defp daily_section(daily, index) do
     total = Enum.reduce(daily, 0, &((&1["views"] || 0) + &2))
     copy = "#{RemoteUI.format_number(total)} visits across the last 30 days"
     ui_font = @ui_font
-    ops = chart_ops(daily)
+    ops = chart_ops(daily, index)
+
+    selection =
+      cond do
+        is_integer(index) -> day_label(Enum.at(daily, index))
+        daily == [] -> ""
+        true -> "Drag to explore · Tap for details"
+      end
 
     ~MOB"""
     <Column fill_width={true}>
@@ -258,33 +311,45 @@ defmodule Bnana.AnalyticsScreen do
           <Text text={copy} text_size={:sm} font={ui_font} text_color={:muted} />
           <Spacer size={14} />
           <Box align="center" fill_width={true}>
-            <Canvas width={288} height={176} draw={ops} />
+            <Canvas
+              width={288}
+              height={176}
+              draw={ops}
+              on_drag={{self(), :visits}}
+              on_tap={{self(), :visits}}
+            />
           </Box>
+          <Text text={selection} font={ui_font} text_size={:sm} text_color={:secondary} />
         </Column>
       </Box>
     </Column>
     """
   end
 
-  defp chart_ops([]) do
+  defp chart_ops([], _index) do
     [
       Mob.Canvas.line(32, 140, 280, 140, color: :border, width: 1),
-      Mob.Canvas.text(26, 135, "0", color: :muted, size: 10, family: @ui_font, anchor: :end),
+      Mob.Canvas.text(26, 135, "0",
+        color: :muted,
+        size: 10,
+        family: Bnana.Theme.mono_face(),
+        anchor: :end
+      ),
       Mob.Canvas.text(156, 72, "No visits yet",
         color: :muted,
         size: 14,
-        family: @ui_font,
+        family: Bnana.Theme.mono_face(),
         anchor: :center
       )
     ]
   end
 
-  defp chart_ops(daily) do
+  defp chart_ops(daily, selected) do
     values = Enum.map(daily, &(&1["views"] || 0))
     axis_max = axis_max(Enum.max(values, fn -> 0 end))
     count = max(length(values) - 1, 1)
-    left = 32
-    right = 280
+    left = @left
+    right = @right
     top = 10
     bottom = 140
 
@@ -306,7 +371,7 @@ defmodule Bnana.AnalyticsScreen do
           Mob.Canvas.text(left - 6, y - 5, RemoteUI.format_number(value),
             color: :muted,
             size: 10,
-            family: @ui_font,
+            family: Bnana.Theme.mono_face(),
             anchor: :end
           )
         ]
@@ -322,7 +387,7 @@ defmodule Bnana.AnalyticsScreen do
         Mob.Canvas.text(x, 153, chart_date(entry),
           color: :muted,
           size: 10,
-          family: @ui_font,
+          family: Bnana.Theme.mono_face(),
           anchor: anchor
         )
       end)
@@ -332,9 +397,23 @@ defmodule Bnana.AnalyticsScreen do
         Mob.Canvas.circle(x, y, 2.5, color: :secondary, fill: true)
       end)
 
+    highlight =
+      if is_integer(selected) do
+        {x, y} = Enum.at(points, selected)
+
+        [
+          Mob.Canvas.line(x, top, x, bottom, color: :muted, width: 1),
+          Mob.Canvas.circle(x, y, 6, color: :secondary, fill: true),
+          Mob.Canvas.circle(x, y, 3, color: :background, fill: true)
+        ]
+      else
+        []
+      end
+
     y_axis ++
       x_axis ++
-      [Mob.Canvas.path(points, color: :primary, width: 3, cap: :round, join: :round)] ++ dots
+      [Mob.Canvas.path(points, color: :primary, width: 3, cap: :round, join: :round)] ++
+      dots ++ highlight
   end
 
   defp axis_max(value) when value <= 4, do: 4

@@ -57,7 +57,7 @@ defmodule Bnana.MemoryBookFlowTest do
   test "the book opens an empty composer" do
     view = mount_screen(MemoryBookScreen)
 
-    assert_renderable(view, extra: [:icon])
+    assert_renderable(view)
     assert text(view) =~ "The first page is waiting."
 
     view = render_info(view, {:tap, :new_memory})
@@ -80,14 +80,36 @@ defmodule Bnana.MemoryBookFlowTest do
     assert navigated_to(view) == MemoryScreen
   end
 
+  test "wide windows keep a memory beside the list through resize and deletion" do
+    {:ok, memory} = Memories.create_memory(%{body: "A wide window"})
+    view = mount_screen(MemoryBookScreen, %{}, %{}, size_class: {:regular, :regular})
+    view = render_info(view, {:tap, {:view_memory, memory.id}})
+    assert_renderable(view)
+    assert find(view, :row, id: "list_detail")
+    assert find(view, :button, text: "Delete memory")
+    refute navigated_to(view)
+    view = change_size_class(view, {:compact, :regular})
+    refute find(view, :row, id: "list_detail")
+    view = change_size_class(view, {:regular, :regular})
+    view = view |> render_info({:tap, :delete_memory}) |> render_info({:tap, :confirm_delete})
+    refute navigated_to(view)
+    assert assigns(view).memories == []
+    refute find(view, :button, text: "Delete memory")
+  end
+
   test "the composer accepts a selected photo and saves the memory", %{data_dir: data_dir} do
     source = Path.join(data_dir, "chosen.png")
     File.write!(source, "pretend png")
 
-    view = mount_screen(MemoryBookEditorScreen)
-    assert_renderable(view, extra: [:icon])
+    view = mount_screen(MemoryBookEditorScreen, %{parent: self()})
+    assert_renderable(view)
     assert find(view, :web_view)
-    assert find(view, :button, text: "◎  Take a photo")
+    view = render_info(view, {:tap, :add_photo})
+    assert_renderable(view)
+    assert find(view, :sheet)
+    assert find(view, :button, text: "Take a photo")
+    view = render_info(view, {:dismiss, :actions})
+    refute find(view, :sheet)
 
     view =
       render_info(view, {
@@ -104,10 +126,11 @@ defmodule Bnana.MemoryBookFlowTest do
       })
 
     assert assigns(view).photo_source == source
-    assert find(view, :image, width: 268)
+    assert find(view, :image, zoomable: true)
     assert find(view, :image, content_mode: "fit")
 
-    _view = render_info(view, {:tap, :save_memory})
+    _view = view |> render_info({:tap, :save_memory}) |> render_async()
+    assert_received :refresh_memories
 
     assert [%Memory{body: "A tiny memory worth keeping.", photo_path: stored}] =
              Memories.list_memories()
@@ -140,7 +163,7 @@ defmodule Bnana.MemoryBookFlowTest do
 
     view = render_info(view, {:webview, :message, %{"event" => "keyboard", "open" => true}})
     refute find(view, :button, text: "Keep this memory")
-    refute find(view, :button, text: "◎  Take a photo")
+    refute find(view, :button, text: "Add photo")
 
     view = render_info(view, {:webview, :message, %{"event" => "keyboard", "open" => false}})
     assert find(view, :button, text: "Keep this memory")
@@ -158,9 +181,9 @@ defmodule Bnana.MemoryBookFlowTest do
              })
 
     stored_photo = memory.photo_path
-    view = mount_screen(MemoryScreen, %{id: memory.id})
+    view = mount_screen(MemoryScreen, %{id: memory.id, parent: self()})
 
-    assert_renderable(view, extra: [:icon])
+    assert_renderable(view)
     assert find(view, :button, text: "Delete memory")
 
     view = render_info(view, {:tap, :delete_memory})
@@ -168,6 +191,7 @@ defmodule Bnana.MemoryBookFlowTest do
 
     view = render_info(view, {:tap, :confirm_delete})
 
+    assert_received :refresh_memories
     assert navigated_to(view) == {:pop}
     assert Memories.get_memory(memory.id) == nil
     refute File.exists?(stored_photo)

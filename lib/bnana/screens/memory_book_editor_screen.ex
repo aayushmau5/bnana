@@ -3,13 +3,14 @@ defmodule Bnana.MemoryBookEditorScreen do
 
   use Mob.Screen
 
-  alias Bnana.{Memories, Photos, RemoteUI}
+  alias Bnana.{Actions, Memories, Photos, RemoteUI}
 
-  @ui_font "ShareTechMono-Regular"
+  @ui_font :mono
 
-  def mount(_params, _session, socket) do
+  def mount(params, _session, socket) do
     {:ok,
      socket
+     |> Mob.Socket.assign(:parent, params[:parent])
      |> Mob.Socket.assign(:body, "")
      |> Mob.Socket.assign(:photo_source, nil)
      |> Mob.Socket.assign(:photo_action, nil)
@@ -27,15 +28,27 @@ defmodule Bnana.MemoryBookEditorScreen do
       {RemoteUI.header("New memory")}
       <WebView url={url} weight={1} show_url={false} />
       {actions}
+      {photo_sheet(assigns)}
     </Column>
     """
   end
 
-  def handle_info({:tap, :back}, socket), do: {:noreply, Mob.Socket.pop_screen(socket)}
+  def handle_back(%{assigns: a} = socket) do
+    Actions.back(socket, a.body != "" or not is_nil(a.photo_source))
+  end
+
+  def handle_info({:tap, :back}, socket), do: Actions.back_button(handle_back(socket))
+  def handle_info({:alert, :discard}, socket), do: {:noreply, Mob.Socket.pop_screen(socket)}
+
+  def handle_info({:tap, :add_photo}, %{assigns: %{photo_action: nil, saving: false}} = socket),
+    do: {:noreply, Mob.Socket.assign(socket, :choosing, true)}
+
+  def handle_info({:dismiss, :actions}, socket),
+    do: {:noreply, Mob.Socket.assign(socket, :choosing, false)}
 
   def handle_info({:tap, :capture_photo}, %{assigns: %{photo_action: nil}} = socket) do
-    socket = Mob.Socket.assign(socket, :photo_action, :camera)
-    {:noreply, request_camera(socket)}
+    socket = Mob.Socket.assign(socket, choosing: false, photo_action: :camera)
+    {:noreply, Actions.await_presenter(socket, :camera)}
   end
 
   def handle_info({:tap, :capture_photo}, socket), do: {:noreply, socket}
@@ -52,11 +65,19 @@ defmodule Bnana.MemoryBookEditorScreen do
   end
 
   def handle_info({:tap, :choose_photo}, %{assigns: %{photo_action: nil}} = socket) do
-    socket = Mob.Socket.assign(socket, :photo_action, :photos)
-    {:noreply, open_photo_picker(socket)}
+    socket = Mob.Socket.assign(socket, choosing: false, photo_action: :photos)
+    {:noreply, Actions.await_presenter(socket, :photos)}
   end
 
   def handle_info({:tap, :choose_photo}, socket), do: {:noreply, socket}
+
+  def handle_info({:bnana_presenter, :ready}, %{assigns: %{photo_action: action}} = socket)
+      when action in [:camera, :photos] do
+    {:noreply, if(action == :camera, do: request_camera(socket), else: open_photo_picker(socket))}
+  end
+
+  def handle_info({:bnana_presenter, :busy}, socket),
+    do: {:noreply, photo_error(socket, "Could not open the photo picker")}
 
   def handle_info({:camera, :photo, item}, socket) do
     {:noreply, attach_photo(socket, item)}
@@ -139,20 +160,32 @@ defmodule Bnana.MemoryBookEditorScreen do
   defp handle_editor_message(_message, socket), do: {:noreply, socket}
 
   defp save_memory(socket, body) do
-    socket = Mob.Socket.assign(socket, :saving, true)
+    set_saving(socket, true)
+    attrs = %{body: body, photo_source: socket.assigns.photo_source}
 
-    case Memories.create_memory(%{body: body, photo_source: socket.assigns.photo_source}) do
-      {:ok, _memory} ->
-        send(self(), :refresh_memories)
-        {:noreply, Mob.Socket.pop_screen(socket)}
-
-      {:error, _reason} ->
-        {:noreply,
-         socket
-         |> Mob.Socket.assign(:saving, false)
-         |> Mob.Alert.toast("Could not keep the memory")}
-    end
+    {:noreply,
+     socket
+     |> Mob.Socket.assign(:saving, true)
+     |> Mob.Socket.start_async(:keep_memory, fn -> Memories.create_memory(attrs) end)}
   end
+
+  def handle_async(:keep_memory, {:ok, {:ok, _memory}}, socket) do
+    if parent = socket.assigns.parent, do: send(parent, :refresh_memories)
+    {:noreply, Mob.Socket.pop_screen(socket)}
+  end
+
+  def handle_async(:keep_memory, _failure, socket) do
+    set_saving(socket, false)
+
+    {:noreply,
+     socket |> Mob.Socket.assign(:saving, false) |> Mob.Alert.toast("Could not keep the memory")}
+  end
+
+  defp set_saving(%{assigns: %{web_ready: true}} = socket, saving) do
+    Mob.WebView.post_message(socket, %{"event" => "saving", "value" => saving})
+  end
+
+  defp set_saving(_, _), do: :ok
 
   defp attach_photo(socket, item) do
     path = item_path(item)
@@ -202,22 +235,20 @@ defmodule Bnana.MemoryBookEditorScreen do
     |> Mob.Alert.toast(message)
   end
 
-  defp finish_photo_action(socket), do: Mob.Socket.assign(socket, :photo_action, nil)
+  defp finish_photo_action(socket),
+    do: Mob.Socket.assign(socket, photo_action: nil, pending_presentation: nil)
 
   defp editor_actions(%{keyboard_open: true}), do: []
+  defp editor_actions(%{saving: true}), do: RemoteUI.loading("Keeping memory…")
+
+  defp editor_actions(%{photo_action: action}) when not is_nil(action),
+    do: RemoteUI.loading("Opening…")
 
   defp editor_actions(assigns) do
     photo = photo_preview(assigns.photo_source)
     ui_font = @ui_font
-    capture = {self(), :capture_photo}
-    choose = {self(), :choose_photo}
     save = {self(), :save_memory}
-    save_label = if assigns.saving, do: "Keeping…", else: "Keep this memory"
-
-    capture_label =
-      if assigns.photo_action == :camera, do: "Opening camera…", else: "◎  Take a photo"
-
-    choose_label = if assigns.photo_action == :photos, do: "Opening…", else: "Choose"
+    photo_label = if assigns.photo_source, do: "Replace photo", else: "Add photo"
 
     ~MOB"""
     <Column
@@ -228,38 +259,10 @@ defmodule Bnana.MemoryBookEditorScreen do
       fill_width={true}
     >
       {photo}
-      <Text
-        text="PHOTO · OPTIONAL"
-        text_size={:xs}
-        font={ui_font}
-        text_color={:muted}
-        letter_spacing={1.1}
-      />
-      <Spacer size={8} />
-      <Row fill_width={true}>
-        <Button
-          text={capture_label}
-          text_size={:sm}
-          font={ui_font}
-          background={:surface_raised}
-          text_color={:on_surface}
-          weight={1}
-          on_tap={capture}
-        />
-        <Spacer size={8} />
-        <Button
-          text={choose_label}
-          text_size={:sm}
-          font={ui_font}
-          background={:surface_raised}
-          text_color={:on_surface}
-          weight={1}
-          on_tap={choose}
-        />
-      </Row>
+      {Actions.button(photo_label, :add_photo)}
       <Spacer size={10} />
       <Button
-        text={save_label}
+        text="Keep this memory"
         font={ui_font}
         background={:primary}
         text_color={:on_primary}
@@ -268,6 +271,15 @@ defmodule Bnana.MemoryBookEditorScreen do
     </Column>
     """
   end
+
+  defp photo_sheet(%{choosing: true}) do
+    Actions.sheet("Add a photo", [
+      Actions.button("Take a photo", :capture_photo),
+      Actions.button("Choose from Photos", :choose_photo)
+    ])
+  end
+
+  defp photo_sheet(_assigns), do: []
 
   defp photo_preview(nil), do: []
 
@@ -278,7 +290,14 @@ defmodule Bnana.MemoryBookEditorScreen do
     ~MOB"""
     <Column fill_width={true}>
       <Box fill_width={true} align="center">
-        <Image src={path} width={268} height={146} content_mode="fit" corner_radius={:radius_md} />
+        <Image
+          zoomable={true}
+          src={path}
+          width={268}
+          height={146}
+          content_mode="fit"
+          corner_radius={:radius_md}
+        />
       </Box>
       <Spacer size={8} />
       <Button

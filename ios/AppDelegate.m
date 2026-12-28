@@ -102,6 +102,32 @@ static UIViewController* bnana_root_view_controller(void) {
     return nil;
 }
 
+// SwiftUI removes the sheet after the BEAM callback returns. UIKit refuses
+// another presentation from the root until the transition has completed.
+static void bnana_check_presenter(ErlNifPid pid, int attempts) {
+    UIViewController* root = bnana_root_view_controller();
+    if (root.presentedViewController && attempts > 0) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_MSEC),
+                       dispatch_get_main_queue(), ^{
+            bnana_check_presenter(pid, attempts - 1);
+        });
+        return;
+    }
+
+    ErlNifEnv* env = enif_alloc_env();
+    const char* status = (root && !root.presentedViewController) ? "ready" : "busy";
+    ERL_NIF_TERM message = enif_make_tuple2(
+        env, enif_make_atom(env, "bnana_presenter"), enif_make_atom(env, status));
+    enif_send(NULL, &pid, env, message);
+    enif_free_env(env);
+}
+
+void bnana_await_presenter(ErlNifPid pid) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        bnana_check_presenter(pid, 80);
+    });
+}
+
 static void bnana_send_photos_status(ErlNifPid pid, const char* status) {
     ErlNifEnv* env = enif_alloc_env();
     ERL_NIF_TERM message = enif_make_tuple2(
@@ -325,6 +351,7 @@ void bnana_present_photo_picker(ErlNifPid pid) {
     self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene*)scene];
     self.window.rootViewController = [MobUIFactory makeRootViewController];
     [self.window makeKeyAndVisible];
+    mob_notify_window_connected();
 }
 
 - (void)scene:(UIScene*)scene openURLContexts:(NSSet<UIOpenURLContext*>*)URLContexts {

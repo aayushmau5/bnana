@@ -1,5 +1,5 @@
 -module(bnana_photos_nif).
--export([pick/0]).
+-export([pick/0, await_presenter/0]).
 -on_load(init/0).
 
 init() ->
@@ -9,4 +9,7 @@ init() ->
     end.
 
 pick() ->
+    erlang:nif_error(nif_not_loaded).
+
+await_presenter() ->
     erlang:nif_error(nif_not_loaded).

@@ -3,10 +3,10 @@ defmodule Bnana.CommentsScreen do
 
   use Mob.Screen
 
-  alias Bnana.{PhoenixClient, RemoteUI}
+  alias Bnana.{Actions, PhoenixClient, RemoteUI}
 
-  @display_font "PlayfairDisplay-Regular"
-  @ui_font "ShareTechMono-Regular"
+  @display_font :default
+  @ui_font :mono
 
   def mount(_params, _session, socket) do
     PhoenixClient.subscribe()
@@ -18,7 +18,7 @@ defmodule Bnana.CommentsScreen do
      |> Mob.Socket.assign(:selected_blog, nil)
      |> Mob.Socket.assign(:blog_picker_expanded, false)
      |> Mob.Socket.assign(:comments, nil)
-     |> Mob.Socket.assign(:pending_delete, nil)
+     |> close_actions()
      |> Mob.Socket.assign(:error, nil)}
   end
 
@@ -41,9 +41,15 @@ defmodule Bnana.CommentsScreen do
           </Column>
         </Scroll>
       </Box>
+      {actions(assigns)}
     </Column>
     """
   end
+
+  def handle_info({:tap, {:actions, id}}, socket),
+    do: {:noreply, Mob.Socket.assign(socket, :action_id, id)}
+
+  def handle_info({:dismiss, :actions}, socket), do: {:noreply, close_actions(socket)}
 
   def handle_info({:tap, :back}, socket), do: {:noreply, Mob.Socket.pop_screen(socket)}
 
@@ -69,7 +75,7 @@ defmodule Bnana.CommentsScreen do
 
   def handle_info({:tap, {:reply_comment, id}}, socket) do
     params = %{kind: :reply_comment, blog_slug: socket.assigns.selected_blog, parent_id: id}
-    {:noreply, Mob.Socket.push_screen(socket, Bnana.RemoteEditorScreen, params)}
+    {:noreply, Mob.Socket.push_screen(close_actions(socket), Bnana.RemoteEditorScreen, params)}
   end
 
   def handle_info({:tap, {:edit_comment, id}}, socket) do
@@ -79,7 +85,9 @@ defmodule Bnana.CommentsScreen do
 
       comment ->
         params = %{kind: :edit_comment, blog_slug: socket.assigns.selected_blog, record: comment}
-        {:noreply, Mob.Socket.push_screen(socket, Bnana.RemoteEditorScreen, params)}
+
+        {:noreply,
+         Mob.Socket.push_screen(close_actions(socket), Bnana.RemoteEditorScreen, params)}
     end
   end
 
@@ -88,7 +96,7 @@ defmodule Bnana.CommentsScreen do
   end
 
   def handle_info({:tap, :cancel_delete}, socket) do
-    {:noreply, Mob.Socket.assign(socket, :pending_delete, nil)}
+    {:noreply, close_actions(socket)}
   end
 
   def handle_info({:tap, {:confirm_delete, id}}, socket) do
@@ -120,7 +128,7 @@ defmodule Bnana.CommentsScreen do
 
     {:noreply,
      socket
-     |> Mob.Socket.assign(:pending_delete, nil)
+     |> close_actions()
      |> Mob.Alert.toast("Comment deleted")}
   end
 
@@ -145,6 +153,8 @@ defmodule Bnana.CommentsScreen do
   end
 
   def handle_info(_message, socket), do: {:noreply, socket}
+
+  defp close_actions(socket), do: Mob.Socket.assign(socket, pending_delete: nil, action_id: nil)
 
   def terminate(_reason, _socket) do
     PhoenixClient.unsubscribe()
@@ -178,7 +188,6 @@ defmodule Bnana.CommentsScreen do
       if expanded? do
         blogs
         |> Enum.map(&blog_button(&1, &1 == selected))
-        |> Enum.intersperse(~MOB(<Spacer size={6} />))
       else
         []
       end
@@ -193,7 +202,9 @@ defmodule Bnana.CommentsScreen do
       <Spacer size={8} />
       {RemoteUI.disclosure(selected_label, toggle_copy, expanded?, :toggle_blog_picker)}
       {gap}
-      {buttons}
+      <Wrap spacing={6} run_spacing={6} fill_width={true}>
+        {buttons}
+      </Wrap>
     </Column>
     """
   end
@@ -234,7 +245,7 @@ defmodule Bnana.CommentsScreen do
       assigns.comments
       |> flatten_comments()
       |> Enum.map(fn {comment, depth} ->
-        comment_card(comment, depth, assigns.pending_delete)
+        comment_card(comment, depth)
       end)
       |> Enum.intersperse(~MOB(<Spacer size={10} />))
 
@@ -255,13 +266,10 @@ defmodule Bnana.CommentsScreen do
     end)
   end
 
-  defp comment_card(comment, depth, pending_delete) do
+  defp comment_card(comment, depth) do
     author = String.duplicate("↳ ", depth) <> (comment["author"] || "Anonymous")
     content = comment["content"] || ""
     timestamp = RemoteUI.short_time(comment["updated_at"] || comment["inserted_at"])
-
-    confirmation =
-      if pending_delete == comment["id"], do: delete_confirmation(comment["id"]), else: []
 
     border = if depth > 0, do: :primary, else: :border
     display_font = @display_font
@@ -300,52 +308,22 @@ defmodule Bnana.CommentsScreen do
           padding_top={:space_sm}
         />
         <Spacer size={12} />
-        <Row fill_width={true}>
-          {small_button("Reply", {:reply_comment, comment["id"]}, :surface_raised, :primary)}
-          <Spacer size={6} />
-          {small_button("Edit", {:edit_comment, comment["id"]}, :surface_raised, :secondary)}
-          <Spacer size={6} />
-          {small_button("Delete", {:delete_comment, comment["id"]}, :surface, :error)}
-        </Row>
-        {confirmation}
+        {Actions.button("Comment actions", {:actions, comment["id"]})}
       </Column>
     </Box>
     """
   end
 
-  defp delete_confirmation(id) do
-    font = @ui_font
+  defp actions(%{pending_delete: id}) when not is_nil(id),
+    do: Actions.confirm("Delete this comment and its replies?", {:confirm_delete, id})
 
-    ~MOB"""
-    <Column fill_width={true}>
-      <Spacer size={12} />
-      <Text
-        text="Delete this comment and its replies?"
-        text_size={:sm}
-        font={font}
-        text_color={:error}
-      />
-      <Spacer size={8} />
-      <Row fill_width={true}>
-        {small_button("Keep", :cancel_delete, :surface_raised, :on_surface)}
-        <Spacer size={8} />
-        {small_button("Delete", {:confirm_delete, id}, :error, :on_error)}
-      </Row>
-    </Column>
-    """
+  defp actions(%{action_id: id}) when not is_nil(id) do
+    Actions.sheet("Comment actions", [
+      Actions.button("Reply", {:reply_comment, id}),
+      Actions.button("Edit", {:edit_comment, id}, :secondary),
+      Actions.button("Delete", {:delete_comment, id}, :error)
+    ])
   end
 
-  defp small_button(label, tag, background, color) do
-    tap = {self(), tag}
-    font = @ui_font
-    ~MOB(<Button
-  text={label}
-  font={font}
-  text_size={:xs}
-  background={background}
-  text_color={color}
-  weight={1}
-  on_tap={tap}
-/>)
-  end
+  defp actions(_), do: []
 end

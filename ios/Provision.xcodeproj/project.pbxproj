@@ -11,8 +11,8 @@
 		CC000002 = {isa = PBXBuildFile; fileRef = CC000011; };
 		AA000001 /* MobProvision.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002 /* MobProvision.swift */; };
 		BB000001 /* AnalyticsWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB000010 /* AnalyticsWidget.swift */; };
-		BB000002 /* PlayfairDisplay-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BB000013 /* PlayfairDisplay-Regular.ttf */; };
-		BB000003 /* ShareTechMono-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BB000014 /* ShareTechMono-Regular.ttf */; };
+		BB000002 /* IBMPlexSans.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BB000013 /* IBMPlexSans.ttf */; };
+		BB000003 /* FiraCode-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BB000014 /* FiraCode-Regular.ttf */; };
 		BB000004 /* BnanaAnalyticsWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = BB000015 /* BnanaAnalyticsWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -49,8 +49,8 @@
 		BB000010 /* AnalyticsWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalyticsWidget.swift; sourceTree = "<group>"; };
 		BB000011 /* BnanaWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = BnanaWidget.entitlements; sourceTree = "<group>"; };
 		BB000012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		BB000013 /* PlayfairDisplay-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = ../priv/fonts/PlayfairDisplay-Regular.ttf; sourceTree = SOURCE_ROOT; };
-		BB000014 /* ShareTechMono-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = ../priv/fonts/ShareTechMono-Regular.ttf; sourceTree = SOURCE_ROOT; };
+		BB000013 /* IBMPlexSans.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = ../priv/fonts/IBMPlexSans.ttf; sourceTree = SOURCE_ROOT; };
+		BB000014 /* FiraCode-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = ../priv/fonts/FiraCode-Regular.ttf; sourceTree = SOURCE_ROOT; };
 		BB000015 /* BnanaAnalyticsWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = BnanaAnalyticsWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -90,8 +90,8 @@
 		BB000021 /* Fonts */ = {
 			isa = PBXGroup;
 			children = (
-				BB000013 /* PlayfairDisplay-Regular.ttf */,
-				BB000014 /* ShareTechMono-Regular.ttf */,
+				BB000013 /* IBMPlexSans.ttf */,
+				BB000014 /* FiraCode-Regular.ttf */,
 			);
 			name = Fonts;
 			sourceTree = "<group>";
@@ -174,8 +174,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				BB000002 /* PlayfairDisplay-Regular.ttf in Resources */,
-				BB000003 /* ShareTechMono-Regular.ttf in Resources */,
+				BB000002 /* IBMPlexSans.ttf in Resources */,
+				BB000003 /* FiraCode-Regular.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

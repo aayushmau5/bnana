@@ -5,7 +5,7 @@ defmodule Bnana.HomeScreenTest do
 
   test "mounts and renders a tree the native layer can draw" do
     view = mount_screen(HomeScreen)
-    assert_renderable(view, extra: [:icon])
+    assert_renderable(view)
   end
 
   test "shows the local product destinations" do
@@ -30,6 +30,18 @@ defmodule Bnana.HomeScreenTest do
     assert view
            |> find_all(:box)
            |> Enum.count(&(&1.props[:height] == 2 and is_integer(&1.props[:background]))) == 36
+  end
+
+  test "the banner and every fade strip follow the available width" do
+    view = mount_screen(HomeScreen)
+    banner = find(view, :box, height: 252)
+    image = find(view, :image, id: "home-hero-image")
+    strips = find_all(view, :box, height: 2)
+
+    for node <- [banner, image | strips] do
+      assert node.props.fill_width
+      refute Map.has_key?(node.props, :width)
+    end
   end
 
   test "opens the blogs dashboard" do

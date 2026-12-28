@@ -32,9 +32,14 @@
 const std = @import("std");
 
 pub fn build(b: *std.Build) void {
+    // The iOS 17.0 floor, as in the swiftc/clang `-target` and
+    // `-miphoneos-version-min` flags below. Without it Zig stamps its own
+    // default minimum (18.0 with Zig 0.17) on the objects it compiles, so they
+    // claim a newer iOS than the app's 17.0 floor (MOB-201).
     const target = b.resolveTargetQuery(.{
         .cpu_arch = .aarch64,
         .os_tag = .ios,
+        .os_version_min = .{ .semver = .{ .major = 17, .minor = 0, .patch = 0 } },
     });
     const optimize: std.builtin.OptimizeMode = .ReleaseSmall;
 
@@ -91,6 +96,10 @@ pub fn build(b: *std.Build) void {
     const plugin_frameworks = b.option([]const u8, "plugin_frameworks", "Comma-separated iOS framework names contributed by plugins; empty if none") orelse "";
     const plugin_c_nifs = b.option([]const u8, "plugin_c_nifs", "Comma-separated absolute paths to plugin C NIF sources; basename = NIF module name; empty if none") orelse "";
     const plugin_static_libs = b.option([]const u8, "plugin_static_libs", "Comma-separated absolute paths to plugin cpp_archive .a files (pre-built by mob_dev); empty if none") orelse "";
+    // iOS SDK gates (MOB-201), as in build.zig: -D<name> on the Swift and ObjC
+    // compiles for each MOB_IOS_SDK_<MAJOR>_<MINOR> mob_dev passes.
+    const ios_sdk_defines = b.option([]const u8, "ios_sdk_defines", "Comma-separated iOS SDK gate names (MOB_IOS_SDK_<MAJOR>_<MINOR>), -D on the Swift and ObjC compiles; empty if none") orelse "";
+    const sdk_defines = sdkDefineFlags(b, ios_sdk_defines);
 
     const objects_step = b.step("objects", "Compile C, ObjC, and Swift objects for iOS device");
     const binary_step = b.step("binary", "Compile + link the iOS device binary (default)");
@@ -116,16 +125,27 @@ pub fn build(b: *std.Build) void {
     swift_run.addArg("-I");
     swift_run.addArg(b.fmt("{s}/ios", .{mob_dir}));
     swift_run.addArgs(&.{ "-parse-as-library", "-wmo" });
+    swift_run.addArgs(sdk_defines);
     // Glob all mob Swift sources so a newly-added file (e.g. MobGpuView.swift,
     // referenced by MobRootView) compiles without editing this template.
+    // Zig 0.17 caches this configure phase; dependOnDirectoryContents reruns
+    // it when a file is added, removed or renamed there.
     {
+        b.dependOnDirectoryContents(.{ .cwd_relative = b.fmt("{s}/ios", .{mob_dir}) });
         const glob_io = b.graph.io;
-        var mob_ios = b.build_root.handle.openDir(glob_io, b.fmt("{s}/ios", .{mob_dir}), .{ .iterate = true }) catch @panic("mob ios dir not found");
+        var mob_ios = std.Io.Dir.openDirAbsolute(glob_io, b.fmt("{s}/ios", .{mob_dir}), .{ .iterate = true }) catch @panic("mob ios dir not found");
         defer mob_ios.close(glob_io);
         var swift_entries = mob_ios.iterate();
         while (swift_entries.next(glob_io) catch @panic("mob ios dir iterate failed")) |entry| {
             if (entry.kind == .file and std.mem.endsWith(u8, entry.name, ".swift")) {
                 swift_run.addFileArg(.{ .cwd_relative = b.fmt("{s}/ios/{s}", .{ mob_dir, entry.name }) });
+            } else if (entry.kind == .file and std.mem.endsWith(u8, entry.name, ".h")) {
+                // MOB-407: swiftc reads mob's headers through the bridging
+                // header, which no addFileArg tracks; a header change must
+                // rerun this step. (The frontend's dependency file isn't
+                // usable: with 3+ inputs the driver rejects
+                // -emit-dependencies-path.)
+                swift_run.addFileInput(.{ .cwd_relative = b.fmt("{s}/ios/{s}", .{ mob_dir, entry.name }) });
             }
         }
     }
@@ -136,7 +156,6 @@ pub fn build(b: *std.Build) void {
             swift_run.addFileArg(.{ .cwd_relative = source });
         }
     }
-    swift_run.addFileArg(.{ .cwd_relative = b.fmt("{s}/BnanaWidgetReloader.swift", .{project_ios_dir}) });
     // Plugin-contributed Swift sources compile in the same step so the
     // -emit-objc-header pass sees everything that needs to bridge to ObjC.
     if (plugin_swift_files.len > 0) {
@@ -251,6 +270,7 @@ pub fn build(b: *std.Build) void {
             .name = spec.name,
             .source = spec.source,
             .extra_flags = spec.extra_flags,
+            .sdk_defines = sdk_defines,
             .swift_header = spec.swift_header,
             .mob_dir = mob_dir,
             .otp_root = otp_root,
@@ -320,8 +340,9 @@ pub fn build(b: *std.Build) void {
     // --- Project-side C NIFs (auto-wired from mob.exs :static_nifs) ───────────
     // Each entry name maps to `c_src/<name>.c`. mob_dev passes the
     // comma-separated list of names, plus the project root path for
-    // resolving the sources. -DSTATIC_ERLANG_NIF selects the static-link
-    // dispatch path in erl_nif.h; -DSTATIC_ERLANG_NIF_LIBNAME=<name>
+    // resolving the sources. -DSTATIC_ERLANG_NIF_LIBNAME=<name> alone selects
+    // the static-link dispatch path (erl_nif.h defines STATIC_ERLANG_NIF from
+    // it; passing both trips -Wmacro-redefined, MOB-284) and
     // overrides the init function's symbol name to `<name>_nif_init`
     // (matching driver_tab's declaration). Without the latter, the
     // macro tries to mangle the BEAM module name (e.g.
@@ -330,10 +351,9 @@ pub fn build(b: *std.Build) void {
         var c_it = std.mem.splitScalar(u8, project_c_nifs, ',');
         while (c_it.next()) |nif_name| {
             if (nif_name.len == 0) continue;
-            const flags = b.allocator.alloc([]const u8, c_flags_base.len + 2) catch unreachable;
+            const flags = b.allocator.alloc([]const u8, c_flags_base.len + 1) catch unreachable;
             @memcpy(flags[0..c_flags_base.len], c_flags_base);
-            flags[c_flags_base.len] = "-DSTATIC_ERLANG_NIF";
-            flags[c_flags_base.len + 1] = b.fmt("-DSTATIC_ERLANG_NIF_LIBNAME={s}", .{nif_name});
+            flags[c_flags_base.len] = b.fmt("-DSTATIC_ERLANG_NIF_LIBNAME={s}", .{nif_name});
 
             installAndCollect(b, objects_step, &objs, addCObject(b, .{
                 .name = nif_name,
@@ -372,14 +392,13 @@ pub fn build(b: *std.Build) void {
                 // ("umbrella header for module 'Accelerate.vecLib' does not include
                 // 'lapack.h'", UIKit missing 'UIUtilities/UIDefines.h'). This is
                 // exactly why core's own mob_nif.m goes through addObjcObject. The
-                // STATIC_ERLANG_NIF defines ride along as extra_flags.
+                // STATIC_ERLANG_NIF_LIBNAME define rides along as extra_flags
+                // (erl_nif.h derives STATIC_ERLANG_NIF from it).
                 installAndCollect(b, objects_step, &objs, addObjcObject(b, .{
                     .name = name,
                     .source = path,
-                    .extra_flags = &.{
-                        "-DSTATIC_ERLANG_NIF",
-                        b.fmt("-DSTATIC_ERLANG_NIF_LIBNAME={s}", .{name}),
-                    },
+                    .extra_flags = &.{b.fmt("-DSTATIC_ERLANG_NIF_LIBNAME={s}", .{name})},
+                    .sdk_defines = sdk_defines,
                     .mob_dir = mob_dir,
                     .otp_root = otp_root,
                     .erts_vsn = erts_vsn,
@@ -388,10 +407,9 @@ pub fn build(b: *std.Build) void {
                 continue;
             }
 
-            const flags = b.allocator.alloc([]const u8, c_flags_base.len + 2) catch unreachable;
+            const flags = b.allocator.alloc([]const u8, c_flags_base.len + 1) catch unreachable;
             @memcpy(flags[0..c_flags_base.len], c_flags_base);
-            flags[c_flags_base.len] = "-DSTATIC_ERLANG_NIF";
-            flags[c_flags_base.len + 1] = b.fmt("-DSTATIC_ERLANG_NIF_LIBNAME={s}", .{name});
+            flags[c_flags_base.len] = b.fmt("-DSTATIC_ERLANG_NIF_LIBNAME={s}", .{name});
 
             installAndCollect(b, objects_step, &objs, addCObject(b, .{
                 .name = name,
@@ -518,6 +536,8 @@ const ObjcObjectOptions = struct {
     name: []const u8,
     source: []const u8,
     extra_flags: []const []const u8 = &.{},
+    // The ios_sdk_defines flags. No default: every ObjC compile takes them.
+    sdk_defines: []const []const u8,
     swift_header: ?std.Build.LazyPath = null,
     mob_dir: []const u8,
     otp_root: []const u8,
@@ -550,6 +570,13 @@ fn addObjcObject(b: *std.Build, opts: ObjcObjectOptions) std.Build.LazyPath {
     }
 
     for (opts.extra_flags) |flag| run.addArg(flag);
+    run.addArgs(opts.sdk_defines);
+    // MOB-407: addFileArg tracks only the .m. clang's dependency file names
+    // every header the compile read (mob's ios/*.h, OTP's, MobApp-Swift.h,
+    // the SDK's), so zig recompiles when one changes instead of reusing an
+    // object built against the old header.
+    run.addArgs(&.{ "-MD", "-MF" });
+    _ = run.addDepFileOutputArg2(b.fmt("{s}.d", .{opts.name}), .{});
     run.addArg("-c");
     run.addFileArg(.{ .cwd_relative = opts.source });
     run.addArg("-o");
@@ -600,6 +627,19 @@ fn addEpmdObject(b: *std.Build, opts: EpmdObjectOptions) std.Build.LazyPath {
         .root_module = mod,
     });
     return obj.getEmittedBin();
+}
+
+// -D<name> for each name in the comma-separated ios_sdk_defines option,
+// whitespace around a name trimmed.
+fn sdkDefineFlags(b: *std.Build, names: []const u8) []const []const u8 {
+    var flags = std.ArrayList([]const u8).empty;
+    var it = std.mem.splitScalar(u8, names, ',');
+    while (it.next()) |entry| {
+        const name = std.mem.trim(u8, entry, " \t\r\n");
+        if (name.len == 0) continue;
+        flags.append(b.allocator, b.fmt("-D{s}", .{name})) catch @panic("OOM");
+    }
+    return flags.items;
 }
 
 fn installAndCollect(

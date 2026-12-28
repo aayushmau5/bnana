@@ -5,9 +5,9 @@ defmodule Bnana.MemoryBookScreen do
 
   alias Bnana.Memories
 
-  @display_font "PlayfairDisplay-Regular"
-  @italic_font "PlayfairDisplay-Italic"
-  @ui_font "ShareTechMono-Regular"
+  @display_font :default
+  @italic_font :italic
+  @ui_font :mono
   @months ~w(January February March April May June July August September October November December)
   @weekdays ~w(Monday Tuesday Wednesday Thursday Friday Saturday Sunday)
 
@@ -16,6 +16,10 @@ defmodule Bnana.MemoryBookScreen do
   end
 
   def render(assigns) do
+    Bnana.Panes.render(assigns, list(assigns), Bnana.MemoryScreen, "Select a memory")
+  end
+
+  defp list(assigns) do
     content = memory_collection(assigns.memories)
     display_font = @display_font
     italic_font = @italic_font
@@ -79,15 +83,26 @@ defmodule Bnana.MemoryBookScreen do
   def handle_info({:tap, :back}, socket), do: {:noreply, Mob.Socket.pop_screen(socket)}
 
   def handle_info({:tap, :new_memory}, socket) do
-    {:noreply, Mob.Socket.push_screen(socket, Bnana.MemoryBookEditorScreen)}
+    {:noreply, Mob.Socket.push_screen(socket, Bnana.MemoryBookEditorScreen, %{parent: self()})}
+  end
+
+  def handle_info({:tap, {:view_memory, id}}, %{assigns: %{size_class: {:regular, _}}} = socket) do
+    case Enum.find(socket.assigns.memories, &(&1.id == id)) do
+      nil -> {:noreply, socket}
+      memory -> {:noreply, Bnana.Panes.select(socket, :memory, memory)}
+    end
   end
 
   def handle_info({:tap, {:view_memory, id}}, socket) do
-    {:noreply, Mob.Socket.push_screen(socket, Bnana.MemoryScreen, %{id: id})}
+    {:noreply, Mob.Socket.push_screen(socket, Bnana.MemoryScreen, %{id: id, parent: self()})}
   end
 
   def handle_info(:refresh_memories, socket) do
     {:noreply, Mob.Socket.assign(socket, :memories, Memories.list_memories())}
+  end
+
+  def handle_info(message, %{assigns: %{embedded: true}} = socket) do
+    Bnana.MemoryScreen.handle_info(message, socket)
   end
 
   def handle_info(_message, socket), do: {:noreply, socket}

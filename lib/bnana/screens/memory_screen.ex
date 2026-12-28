@@ -3,15 +3,16 @@ defmodule Bnana.MemoryScreen do
 
   use Mob.Screen
 
-  alias Bnana.{Memories, RemoteUI}
+  alias Bnana.Memories
 
-  @display_font "PlayfairDisplay-Regular"
-  @ui_font "ShareTechMono-Regular"
+  @display_font :default
+  @ui_font :mono
   @months ~w(January February March April May June July August September October November December)
 
-  def mount(%{id: id}, _session, socket) do
+  def mount(%{id: id} = params, _session, socket) do
     {:ok,
      socket
+     |> Mob.Socket.assign(:parent, params[:parent])
      |> Mob.Socket.assign(:memory, Memories.get_memory(id))
      |> Mob.Socket.assign(:confirm_delete, false)}
   end
@@ -21,7 +22,7 @@ defmodule Bnana.MemoryScreen do
 
     ~MOB"""
     <Column background={:background} fill_width={true} fill_height={true}>
-      {RemoteUI.header("Memory")}
+      {Bnana.Panes.header(assigns, "Memory")}
       <Scroll background={:background}>
         <Column padding={:space_lg} fill_width={true}>
           {content}
@@ -34,6 +35,14 @@ defmodule Bnana.MemoryScreen do
 
   def handle_info({:tap, :back}, socket), do: {:noreply, Mob.Socket.pop_screen(socket)}
 
+  def handle_info({:tap, :share_photo}, %{assigns: %{memory: %{photo_path: path}}} = socket)
+      when is_binary(path) do
+    {:noreply, Mob.Share.file(socket, path, title: "Memory photo")}
+  end
+
+  def handle_info({:mob_share, :error, _}, socket),
+    do: {:noreply, Mob.Alert.toast(socket, "Could not share the photo")}
+
   def handle_info({:tap, :delete_memory}, socket) do
     {:noreply, Mob.Socket.assign(socket, :confirm_delete, true)}
   end
@@ -45,8 +54,13 @@ defmodule Bnana.MemoryScreen do
   def handle_info({:tap, :confirm_delete}, %{assigns: %{memory: memory}} = socket) do
     case Memories.delete_memory(memory) do
       {:ok, _memory} ->
-        send(self(), :refresh_memories)
-        {:noreply, Mob.Socket.pop_screen(socket)}
+        if socket.assigns[:embedded] do
+          {:noreply,
+           socket |> Bnana.Panes.clear() |> Mob.Socket.assign(:memories, Memories.list_memories())}
+        else
+          if parent = socket.assigns.parent, do: send(parent, :refresh_memories)
+          {:noreply, Mob.Socket.pop_screen(socket)}
+        end
 
       {:error, _changeset} ->
         {:noreply, Mob.Alert.toast(socket, "Could not delete the memory")}
@@ -165,8 +179,17 @@ defmodule Bnana.MemoryScreen do
     ~MOB"""
     <Column fill_width={true}>
       <Box fill_width={true} align="center">
-        <Image src={path} width={268} height={220} content_mode="fit" corner_radius={:radius_lg} />
+        <Image
+          zoomable={true}
+          src={path}
+          width={268}
+          height={220}
+          content_mode="fit"
+          corner_radius={:radius_lg}
+        />
       </Box>
+      <Spacer size={10} />
+      {Bnana.Actions.button("Share photo", :share_photo)}
       <Spacer size={20} />
     </Column>
     """

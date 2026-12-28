@@ -32,6 +32,7 @@ defmodule Bnana.App do
     {:ok, _} = Bnana.LastTimeRepo.start_link()
 
     Ecto.Migrator.run(Bnana.LastTimeRepo, priv_path("last_time_migrations"), :up, all: true)
+    {:ok, _} = Application.ensure_all_started(:phoenix_socket_client)
     {:ok, _} = Bnana.PhoenixClient.start_link()
     {:ok, _} = Bnana.WidgetAnalyticsCache.start_link()
 

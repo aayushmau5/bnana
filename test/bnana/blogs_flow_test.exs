@@ -23,7 +23,7 @@ defmodule Bnana.BlogsFlowTest do
       File.rm_rf(data_dir)
     end)
 
-    :ok
+    {:ok, cache: data_dir}
   end
 
   setup do
@@ -43,7 +43,7 @@ defmodule Bnana.BlogsFlowTest do
 
   test "dashboard creates a draft and opens its editor" do
     view = mount_screen(BlogsScreen)
-    assert_renderable(view, extra: [:icon])
+    assert_renderable(view)
     assert text(view) =~ "No wandering thoughts yet"
 
     view = render_info(view, {:tap, :create_draft})
@@ -76,8 +76,35 @@ defmodule Bnana.BlogsFlowTest do
 
     view = mount_screen(BlogsScreen)
 
-    assert_renderable(view, extra: [:icon])
+    assert_renderable(view)
+    view = render_info(view, {:tap, {:actions, draft.id}})
+    assert_renderable(view)
+    assert find(view, :sheet)
+    assert find(view, :button, text: "Share Markdown")
     assert find(view, :button, id: "save_to_bin_#{draft.id}")
+  end
+
+  test "Markdown sharing includes title and original formatting", %{cache: cache} do
+    {:ok, draft} = Blogs.create_draft(%{title: "Field notes", body: "A **bold** move"})
+    assert {:ok, path} = Blogs.export_markdown(draft, cache)
+    assert Path.extname(path) == ".md"
+    assert File.read!(path) == "# Field notes\n\nA **bold** move"
+  end
+
+  test "system back flushes a pending edit and refreshes the existing draft list" do
+    {:ok, draft} = Blogs.create_draft()
+    {:ok, router} = Mob.Screen.start_link(BlogsScreen, %{})
+    parent = Mob.Screen.get_screen_pid(router)
+    params = %{draft_id: draft.id, parent: parent}
+    :ok = GenServer.call(router, {:navigate, {:push, BlogEditorScreen, params}})
+
+    send(router, {:webview, :message, %{"event" => "change", "title" => "Before the timer"}})
+    send(router, {:mob, :back})
+
+    assert Mob.Screen.get_screen_pid(router) == parent
+    assert [%{title: "Before the timer"}] = Mob.Screen.get_socket(router).assigns.drafts
+    assert Blogs.get_draft!(draft.id).title == "Before the timer"
+    GenServer.stop(router)
   end
 
   test "editor debounces a change and persists the resumed position" do

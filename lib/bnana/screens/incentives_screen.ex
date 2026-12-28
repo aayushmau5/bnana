@@ -5,9 +5,9 @@ defmodule Bnana.IncentivesScreen do
 
   alias Bnana.{Incentives, Links, RemoteUI}
 
-  @display_font "PlayfairDisplay-Regular"
-  @italic_font "PlayfairDisplay-Italic"
-  @ui_font "ShareTechMono-Regular"
+  @display_font :default
+  @italic_font :italic
+  @ui_font :mono
 
   def mount(%{link_id: link_id}, _session, socket) do
     case Links.get_link(link_id) do
@@ -113,11 +113,18 @@ defmodule Bnana.IncentivesScreen do
 
   def handle_info(_message, socket), do: {:noreply, socket}
 
+  def handle_async(:incentives, {:ok, result}, socket),
+    do: handle_info({:incentives_loaded, result}, socket)
+
+  def handle_async(:incentives, {:exit, _}, socket),
+    do: handle_info({:incentives_loaded, {:error, :unavailable}}, socket)
+
   defp load(socket) do
-    receiver = self()
     url = socket.assigns.url
-    Task.start(fn -> send(receiver, {:incentives_loaded, Incentives.fetch(url)}) end)
-    Mob.Socket.assign(socket, :status, :loading)
+
+    socket
+    |> Mob.Socket.assign(:status, :loading)
+    |> Mob.Socket.start_async(:incentives, fn -> Incentives.fetch(url) end)
   end
 
   defp maybe_load(%{assigns: %{status: {:ok, _result}}} = socket), do: socket

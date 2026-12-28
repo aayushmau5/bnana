@@ -13,23 +13,26 @@ defmodule Mix.Tasks.Bnana.Widget.Deploy do
   @compile {:no_warn_undefined, MobDev.Config}
   @compile {:no_warn_undefined, MobDev.NativeBuild}
   @compile {:no_warn_undefined, MobDev.Release}
+  @compile {:no_warn_undefined, MobDev.OtpDownloader}
 
   @impl Mix.Task
   def run(args) do
     {opts, _, _} = OptionParser.parse(args, switches: [device: :string, restart: :boolean])
     device_id = opts[:device] || MobDev.NativeBuild.detect_physical_ios()
     if is_nil(device_id), do: Mix.raise("Connect an iPhone or pass --device <UDID>")
-    deploy_args = if opts[:device], do: args, else: ["--device", device_id | args]
+    # The launcher boots bundled BEAMs. Only restart after embedding the widget.
+    deploy_args = Enum.reject(args, &(&1 in ["--restart", "--no-restart"]))
+    deploy_args = if opts[:device], do: deploy_args, else: ["--device", device_id | deploy_args]
 
     validate_native_entitlements!()
     ensure_profiles!()
 
-    with_app_profile!(fn ->
+    with_app_profile!(fn profile ->
       repair_mob_cache_permissions!()
-      Mix.Task.run("mob.deploy", ["--native", "--ios" | deploy_args])
+      Mix.Task.run("mob.deploy", ["--native", "--ios", "--no-restart" | deploy_args])
 
-      with_built_extension!(fn extension_path ->
-        app_path = latest_mob_app!()
+      with_built_extension!(fn extension_path, build_dir ->
+        app_path = bundle_app!(build_dir, profile)
         sync_bundle_versions!(app_path, extension_path)
 
         plugins_path = Path.join(app_path, "PlugIns")
@@ -46,22 +49,26 @@ defmodule Mix.Tasks.Bnana.Widget.Deploy do
     Mix.shell().info("\nBnana and its widgets are installed.")
   end
 
-  defp latest_mob_app! do
-    System.tmp_dir!()
-    |> Path.join("mob_ios_device_*/#{@app_name}.app")
-    |> Path.wildcard()
-    |> Enum.map(fn path -> {path, File.stat!(path).mtime} end)
-    |> Enum.max_by(&elem(&1, 1), fn ->
-      Mix.raise("Mob completed without producing an iOS app bundle")
-    end)
-    |> elem(0)
+  # Mob Dev deletes its temporary .app after installation. Repackage the same
+  # binary and staged OTP tree in our own directory for the final signature.
+  defp bundle_app!(build_dir, profile) do
+    binary = Path.join("ios/zig-out", @app_name)
+    otp_root = MobDev.OtpDownloader.ios_device_otp_dir()
+    config = Keyword.put(mob_config(), :ios_bundle_id, @app_bundle_id)
+
+    case MobDev.NativeBuild.bundle_ios_device_app(binary, otp_root, config, build_dir) do
+      {:ok, app_path} ->
+        :ok = MobDev.NativeBuild.slim_ios_device_bundle(app_path, config)
+        File.cp!(profile.path, Path.join(app_path, "embedded.mobileprovision"))
+        app_path
+
+      {:error, reason} ->
+        Mix.raise("Could not bundle #{@app_name} for its widgets: #{reason}")
+    end
   end
 
   defp with_built_extension!(callback) do
-    build_dir =
-      Path.join(System.tmp_dir!(), "bnana_widget_#{System.unique_integer([:positive])}")
-
-    try do
+    MobDev.NativeBuild.with_temp_build_dir("bnana_widget", fn build_dir ->
       command!("xcodebuild", [
         "-project",
         "ios/Provision.xcodeproj",
@@ -78,10 +85,11 @@ defmodule Mix.Tasks.Bnana.Widget.Deploy do
         "build"
       ])
 
-      callback.(Path.join(build_dir, "Build/Products/Debug-iphoneos/#{@extension_name}.appex"))
-    after
-      File.rm_rf(build_dir)
-    end
+      extension_path =
+        Path.join(build_dir, "Build/Products/Debug-iphoneos/#{@extension_name}.appex")
+
+      callback.(extension_path, build_dir)
+    end)
   end
 
   defp sync_bundle_versions!(app_path, extension_path) do
@@ -179,7 +187,7 @@ defmodule Mix.Tasks.Bnana.Widget.Deploy do
     System.put_env(@profile_uuid_env, profile.uuid)
 
     try do
-      callback.()
+      callback.(profile)
     after
       restore_env(@profile_uuid_env, previous_uuid)
     end
@@ -251,9 +259,8 @@ defmodule Mix.Tasks.Bnana.Widget.Deploy do
   end
 
   defp repair_mob_cache_permissions! do
-    Path.expand("~/.mob/cache/otp-ios-device-*")
-    |> Path.wildcard()
-    |> Enum.each(&command!("chmod", ["-R", "u+w", &1]))
+    path = MobDev.OtpDownloader.ios_device_otp_dir()
+    if File.dir?(path), do: command!("chmod", ["-R", "u+w", path])
   end
 
   defp profile_entitlements!(profile_path, label, directory) do

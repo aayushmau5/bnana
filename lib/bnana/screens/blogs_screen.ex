@@ -2,22 +2,21 @@ defmodule Bnana.BlogsScreen do
   @moduledoc "Lists in-progress blog drafts and resumes their editor."
   use Mob.Screen
 
-  alias Bnana.{Blogs, PhoenixClient, RemoteUI}
+  alias Bnana.{Actions, Blogs, PhoenixClient, RemoteUI}
 
-  @display_font "PlayfairDisplay-Regular"
-  @italic_font "PlayfairDisplay-Italic"
-  @ui_font "ShareTechMono-Regular"
+  @display_font :default
+  @italic_font :italic
+  @ui_font :mono
 
   def mount(_params, _session, socket) do
     {:ok,
      socket
      |> Mob.Socket.assign(:drafts, Blogs.list_drafts())
-     |> Mob.Socket.assign(:pending_delete, nil)}
+     |> close_actions()}
   end
 
   def render(assigns) do
-    allow_auto_lock()
-    drafts = draft_collection(assigns.drafts, assigns.pending_delete)
+    drafts = draft_collection(assigns.drafts)
 
     ~MOB"""
     <Column background={:background} fill_width={true} fill_height={true}>
@@ -34,9 +33,15 @@ defmodule Bnana.BlogsScreen do
           </Column>
         </Scroll>
       </Box>
+      {actions(assigns)}
     </Column>
     """
   end
+
+  def handle_info({:tap, {:actions, id}}, socket),
+    do: {:noreply, Mob.Socket.assign(socket, :action_id, id)}
+
+  def handle_info({:dismiss, :actions}, socket), do: {:noreply, close_actions(socket)}
 
   def handle_info({:tap, :back}, socket) do
     {:noreply, Mob.Socket.pop_screen(socket)}
@@ -45,7 +50,11 @@ defmodule Bnana.BlogsScreen do
   def handle_info({:tap, :create_draft}, socket) do
     case Blogs.create_draft() do
       {:ok, draft} ->
-        {:noreply, Mob.Socket.push_screen(socket, Bnana.BlogEditorScreen, %{draft_id: draft.id})}
+        {:noreply,
+         Mob.Socket.push_screen(socket, Bnana.BlogEditorScreen, %{
+           draft_id: draft.id,
+           parent: self()
+         })}
 
       {:error, _changeset} ->
         {:noreply, Mob.Alert.toast(socket, "Could not create the draft")}
@@ -53,8 +62,31 @@ defmodule Bnana.BlogsScreen do
   end
 
   def handle_info({:tap, {:open_draft, id}}, socket) do
-    {:noreply, Mob.Socket.push_screen(socket, Bnana.BlogEditorScreen, %{draft_id: id})}
+    {:noreply,
+     Mob.Socket.push_screen(socket, Bnana.BlogEditorScreen, %{draft_id: id, parent: self()})}
   end
+
+  def handle_info({:tap, {:share_draft, id}}, socket) do
+    {:noreply, Actions.await_presenter(close_actions(socket), id)}
+  end
+
+  def handle_info({:bnana_presenter, :busy}, socket),
+    do: {:noreply, Mob.Alert.toast(socket, "Could not open sharing")}
+
+  def handle_info({:bnana_presenter, :ready}, %{assigns: %{pending_presentation: id}} = socket) do
+    socket = Mob.Socket.assign(socket, :pending_presentation, nil)
+
+    with draft when not is_nil(draft) <- Enum.find(socket.assigns.drafts, &(&1.id == id)),
+         {:ok, path} <- Blogs.export_markdown(draft, Mob.Storage.dir(:cache)) do
+      {:noreply,
+       Mob.Share.file(socket, path, mime: "text/markdown", title: display_title(draft.title))}
+    else
+      _ -> {:noreply, Mob.Alert.toast(socket, "Could not export this draft")}
+    end
+  end
+
+  def handle_info({:mob_share, :error, _}, socket),
+    do: {:noreply, Mob.Alert.toast(socket, "Could not share this draft")}
 
   def handle_info({:tap, {:save_to_bin, id}}, socket) do
     case Enum.find(socket.assigns.drafts, &(&1.id == id)) do
@@ -68,7 +100,7 @@ defmodule Bnana.BlogsScreen do
           "expire" => %{"time" => 7, "unit" => "day"}
         })
 
-        {:noreply, Mob.Alert.toast(socket, "Saving to Bin…")}
+        {:noreply, Mob.Alert.toast(close_actions(socket), "Saving to Bin…")}
     end
   end
 
@@ -86,7 +118,7 @@ defmodule Bnana.BlogsScreen do
   end
 
   def handle_info({:tap, :cancel_delete}, socket) do
-    {:noreply, Mob.Socket.assign(socket, :pending_delete, nil)}
+    {:noreply, close_actions(socket)}
   end
 
   def handle_info({:phoenix_reply, _ref, "bin", "new", {:ok, %{"status" => "ERROR"}}}, socket) do
@@ -104,16 +136,12 @@ defmodule Bnana.BlogsScreen do
   def handle_info(:refresh_drafts, socket), do: {:noreply, reload(socket)}
   def handle_info(_message, socket), do: {:noreply, socket}
 
+  defp close_actions(socket), do: Mob.Socket.assign(socket, pending_delete: nil, action_id: nil)
+
   defp reload(socket) do
     socket
     |> Mob.Socket.assign(:drafts, Blogs.list_drafts())
-    |> Mob.Socket.assign(:pending_delete, nil)
-  end
-
-  # Mob handles the native edge-back gesture before the editor sees it, so the
-  # parent render is the one reliable place to release the app-scoped idle timer.
-  defp allow_auto_lock do
-    if Process.whereis(:mob_screen) == self(), do: Mob.Device.keep_awake(false)
+    |> close_actions()
   end
 
   defp intro do
@@ -153,7 +181,7 @@ defmodule Bnana.BlogsScreen do
 />)
   end
 
-  defp draft_collection([], _pending_delete) do
+  defp draft_collection([]) do
     italic_font = @italic_font
 
     ~MOB"""
@@ -176,10 +204,10 @@ defmodule Bnana.BlogsScreen do
     """
   end
 
-  defp draft_collection(drafts, pending_delete) do
+  defp draft_collection(drafts) do
     cards =
       drafts
-      |> Enum.map(&draft_card(&1, pending_delete))
+      |> Enum.map(&draft_card/1)
       |> Enum.intersperse(~MOB(<Spacer size={12} />))
 
     ~MOB"""
@@ -189,9 +217,7 @@ defmodule Bnana.BlogsScreen do
     """
   end
 
-  defp draft_card(draft, pending_delete) do
-    confirmation = delete_confirmation(draft.id, pending_delete)
-
+  defp draft_card(draft) do
     ~MOB"""
     <Box
       background={:surface}
@@ -204,67 +230,24 @@ defmodule Bnana.BlogsScreen do
       <Column fill_width={true}>
         {draft_open_target(draft)}
         <Spacer size={12} />
-        {draft_actions(draft.id)}
-        {confirmation}
+        {Actions.button("Draft actions", {:actions, draft.id})}
       </Column>
     </Box>
     """
   end
 
-  defp draft_actions(id) do
-    ~MOB"""
-    <Row fill_width={true}>
-      {save_to_bin_button(id)}
-      <Spacer size={8} />
-      {delete_button(id)}
-    </Row>
-    """
+  defp actions(%{pending_delete: id}) when not is_nil(id),
+    do: Actions.confirm("Delete this draft?", {:confirm_delete, id})
+
+  defp actions(%{action_id: id}) when not is_nil(id) do
+    Actions.sheet("Draft actions", [
+      Actions.button("Save to bin", {:save_to_bin, id}, :primary, "save_to_bin_#{id}"),
+      Actions.button("Share Markdown", {:share_draft, id}, :secondary),
+      Actions.button("Delete", {:delete_draft, id}, :error)
+    ])
   end
 
-  defp delete_confirmation(id, id) do
-    ui_font = @ui_font
-
-    confirmation =
-      ~MOB"""
-      <Box
-        background={:surface_raised}
-        border_color={:error}
-        border_width={1}
-        corner_radius={:radius_md}
-        padding={:space_md}
-        fill_width={true}
-      >
-        <Column fill_width={true}>
-          <Text text="Delete this draft?" text_size={:sm} text_color={:on_surface} font={ui_font} />
-          <Spacer size={12} />
-          <Row fill_width={true}>
-            {confirmation_button("Keep it", :cancel_delete, :surface, :on_surface)}
-            <Spacer size={10} />
-            {confirmation_button("Delete", {:confirm_delete, id}, :error, :on_error)}
-          </Row>
-        </Column>
-      </Box>
-      """
-
-    [~MOB(<Spacer size={14} />), confirmation]
-  end
-
-  defp delete_confirmation(_id, _pending_delete), do: []
-
-  defp confirmation_button(label, tag, background, text_color) do
-    ui_font = @ui_font
-    tap = {self(), tag}
-
-    ~MOB(<Button
-  text={label}
-  text_size={:sm}
-  font={ui_font}
-  background={background}
-  text_color={text_color}
-  weight={1}
-  on_tap={tap}
-/>)
-  end
+  defp actions(_), do: []
 
   defp draft_open_target(draft) do
     id = "open_draft_#{draft.id}"
@@ -311,40 +294,6 @@ defmodule Bnana.BlogsScreen do
       />
     </Column>
     """
-  end
-
-  defp delete_button(id) do
-    ui_font = @ui_font
-    element_id = "delete_draft_#{id}"
-    tap = {self(), {:delete_draft, id}}
-
-    ~MOB(<Button
-  id={element_id}
-  text="Delete"
-  text_size={:xs}
-  font={ui_font}
-  text_color={:error}
-  background={:surface}
-  weight={1}
-  on_tap={tap}
-/>)
-  end
-
-  defp save_to_bin_button(id) do
-    ui_font = @ui_font
-    element_id = "save_to_bin_#{id}"
-    tap = {self(), {:save_to_bin, id}}
-
-    ~MOB(<Button
-  id={element_id}
-  text="Save to bin"
-  text_size={:xs}
-  font={ui_font}
-  text_color={:primary}
-  background={:surface_raised}
-  weight={1}
-  on_tap={tap}
-/>)
   end
 
   defp display_title(title) when title in [nil, ""], do: "Untitled draft"

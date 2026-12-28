@@ -5,19 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <style>
       @font-face {
-        font-family: "Playfair";
-        src: local("PlayfairDisplay-Regular"), url("../../fonts/PlayfairDisplay-Regular.ttf") format("truetype");
+        font-family: "IBM Plex Sans";
+        src: local("IBMPlexSans"), url("../../fonts/IBMPlexSans.ttf") format("truetype");
       }
 
       @font-face {
-        font-family: "Playfair";
-        src: local("PlayfairDisplay-Italic"), url("../../fonts/PlayfairDisplay-Italic.ttf") format("truetype");
+        font-family: "IBM Plex Sans";
+        src: local("IBMPlexSans-Italic"), url("../../fonts/IBMPlexSans-Italic.ttf") format("truetype");
         font-style: italic;
       }
 
       @font-face {
-        font-family: "Share Tech Mono";
-        src: local("ShareTechMono-Regular"), url("../../fonts/ShareTechMono-Regular.ttf") format("truetype");
+        font-family: "Fira Code";
+        src: local("FiraCode-Regular"), url("../../fonts/FiraCode-Regular.ttf") format("truetype");
       }
 
       :root {
@@ -28,8 +28,8 @@
         --text: #dbd7ca;
         --muted: #95938c;
         --accent: #4d9375;
-        --mono: "Share Tech Mono", ui-monospace, monospace;
-        --serif: "Playfair", Georgia, serif;
+        --mono: "Fira Code", ui-monospace, monospace;
+        --sans: "IBM Plex Sans", system-ui, sans-serif;
       }
 
       * { box-sizing: border-box; }
@@ -44,7 +44,7 @@
 
       body {
         padding: 18px 18px 26px;
-        font-family: var(--serif);
+        font-family: var(--sans);
         overscroll-behavior: none;
       }
 
@@ -85,7 +85,7 @@
           var(--surface);
         color: var(--text);
         caret-color: var(--accent);
-        font-family: var(--serif);
+        font-family: var(--sans);
         font-size: 18px;
         line-height: 1.78;
       }
@@ -153,6 +153,10 @@
 
         withMob((mob) => {
           mob.onMessage((message) => {
+            if (message.event === "saving") {
+              body.readOnly = message.value;
+              return;
+            }
             if (message.event !== "init") return;
             body.value = message.body || "";
             date.textContent = message.date || "Today";

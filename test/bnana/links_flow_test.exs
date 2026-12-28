@@ -98,13 +98,18 @@ defmodule Bnana.LinksFlowTest do
     send(screen, {:link_title_fetched, {:ok, "Fetched too late"}})
     assert Mob.Screen.get_socket(screen).assigns.title == "An article"
     assert Mob.Screen.get_socket(screen).assigns.title_status == :found
+    capture = Mob.Screen.get_screen_pid(screen)
+    ref = Process.monitor(capture)
     send(screen, {:tap, :save_link})
+    assert_receive {:DOWN, ^ref, :process, ^capture, :shutdown}, 1_000
 
     assert Mob.Screen.get_current_module(screen) == Bnana.SavedLinksScreen
     assert Enum.map(Mob.Screen.get_nav_history(screen), &elem(&1, 0)) == [HomeScreen]
 
     assert [%SavedLink{title: "An article", url: "https://example.com/article"}] =
-             Links.list_links()
+             Mob.Screen.get_socket(screen).assigns.links
+
+    assert Mob.Screen.get_socket(screen).assigns.links == Links.list_links()
   end
 
   test "a saved link opens its incentives screen" do
@@ -129,7 +134,9 @@ defmodule Bnana.LinksFlowTest do
     assert assigns(view).revealed_link_id == link.id
     assert find(view, :button, id: "link_read_#{link.id}")
     assert find(view, :button, id: "link_copy_#{link.id}")
-    assert find(view, :icon, name: "trash")
+    assert find(view, :button, id: "link_delete_#{link.id}")
+    assert find(view, :sheet)
+    assert_renderable(view)
 
     view = render_info(view, {:swipe_right, :close_link_actions})
     assert is_nil(assigns(view).revealed_link_id)

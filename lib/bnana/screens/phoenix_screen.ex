@@ -5,7 +5,7 @@ defmodule Bnana.PhoenixScreen do
 
   alias Bnana.{PhoenixClient, RemoteUI}
 
-  @ui_font "ShareTechMono-Regular"
+  @ui_font :mono
 
   def mount(_params, _session, socket) do
     PhoenixClient.subscribe()

@@ -20,8 +20,8 @@
     <string>1</string>
     <key>UIAppFonts</key>
     <array>
-        <string>PlayfairDisplay-Regular.ttf</string>
-        <string>ShareTechMono-Regular.ttf</string>
+        <string>IBMPlexSans.ttf</string>
+        <string>FiraCode-Regular.ttf</string>
     </array>
     <key>NSExtension</key>
     <dict>

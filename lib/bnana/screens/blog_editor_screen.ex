@@ -7,11 +7,16 @@ defmodule Bnana.BlogEditorScreen do
   @autosave_delay 450
 
   def mount(params, _session, socket) do
-    keep_awake()
     draft = Blogs.get_draft!(params.draft_id)
+
+    if Process.whereis(Mob.Device) do
+      Mob.Device.subscribe(:app)
+      Mob.Device.keep_awake(true)
+    end
 
     {:ok,
      socket
+     |> Mob.Socket.assign(:parent, params[:parent])
      |> Mob.Socket.assign(:draft, draft)
      |> Mob.Socket.assign(:dirty, false)
      |> Mob.Socket.assign(:save_token, nil)
@@ -168,17 +173,26 @@ defmodule Bnana.BlogEditorScreen do
 
   defp send_to_editor(socket, _message), do: socket
 
-  defp close_editor(socket) do
-    Mob.Device.keep_awake(false)
+  def handle_back(socket) do
     socket = persist_now(socket)
-    send(self(), :refresh_drafts)
-    Mob.Socket.pop_screen(socket)
+
+    if socket.assigns.dirty do
+      {:stay, socket}
+    else
+      if parent = socket.assigns.parent, do: send(parent, :refresh_drafts)
+      {:pop, socket}
+    end
   end
 
-  defp keep_awake do
-    if Process.whereis(:mob_screen) == self() do
-      Mob.Device.subscribe(:app)
-      Mob.Device.keep_awake(true)
+  def terminate(_reason, _socket) do
+    if Process.whereis(Mob.Device), do: Mob.Device.keep_awake(false)
+    :ok
+  end
+
+  defp close_editor(socket) do
+    case handle_back(socket) do
+      {:pop, socket} -> Mob.Socket.pop_screen(socket)
+      {:stay, socket} -> socket
     end
   end
 

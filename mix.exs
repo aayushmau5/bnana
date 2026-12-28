@@ -5,7 +5,7 @@ defmodule Bnana.MixProject do
     [
       app: :bnana,
       version: "0.1.0",
-      elixir: "~> 1.18",
+      elixir: "~> 1.19",
       start_permanent: false,
       deps: deps(),
       aliases: aliases(),
@@ -20,17 +20,17 @@ defmodule Bnana.MixProject do
 
   defp deps do
     [
-      {:mob, "~> 0.7"},
-      {:mob_camera, "~> 0.1"},
-      {:mob_dev, "~> 0.6", only: :dev, runtime: false},
-      {:ecto_sqlite3, "~> 0.18"},
-      {:phoenix_socket_client, "~> 0.8.2"},
-      {:req, "~> 0.7"},
-      {:castore, "~> 1.0"},
+      {:mob, "~> 0.9.48"},
+      {:mob_camera, "~> 0.2.0"},
+      {:mob_dev, "~> 0.7.45", only: :dev, runtime: false},
+      {:ecto_sqlite3, "~> 0.27.0"},
+      {:phoenix_socket_client, "~> 0.10.0"},
+      {:req, "~> 0.7.5"},
+      {:castore, "~> 1.0.22"},
       # Code quality — Credo + ex_slop (catches AI-generated patterns
       # like blanket rescue, narrator docs, redundant Enum chains, etc).
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
-      {:ex_slop, "~> 0.4.2", only: [:dev, :test], runtime: false}
+      {:ex_slop, "~> 0.4.5", only: [:dev, :test], runtime: false}
     ]
   end
 

@@ -2,6 +2,8 @@
 
 Personal app using Elixir & [Mob](https://mobframework.com/)
 
+Use Elixir 1.19 or newer, Zig 0.17.0 and the full Xcode toolchain. Run `mix deps.get` before building. Machine-specific Mob settings can go in the ignored `mob.local.exs`.
+
 The iOS Analytics and Last time widgets are included by the normal physical-device build:
 
 ```sh
