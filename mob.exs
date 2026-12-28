@@ -4,7 +4,7 @@ config :mob_dev,
   mob_dir: Path.join(__DIR__, "deps/mob"),
   platforms: [:ios],
   ios_profile_uuid: System.get_env("MOB_IOS_PROFILE_UUID"),
-  project_swift_sources: ["ios/BnanaWidgetReloader.swift"],
+  project_swift_sources: ["ios/BnanaWidgetReloader.swift", "ios/BnanaNavigation.swift"],
   static_nifs: [%{module: :bnana_photos_nif, archs: [:ios]}]
 
 config :mob, :plugins, [:mob_camera]

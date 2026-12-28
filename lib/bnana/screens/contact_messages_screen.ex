@@ -6,7 +6,6 @@ defmodule Bnana.ContactMessagesScreen do
   alias Bnana.{PhoenixClient, RemoteUI}
 
   @display_font :default
-  @ui_font :mono
 
   def mount(_params, _session, socket) do
     PhoenixClient.subscribe()
@@ -26,9 +25,7 @@ defmodule Bnana.ContactMessagesScreen do
       {RemoteUI.header("Contact")}
       <Box background={:background} fill_width={true} fill_height={true} align="top">
         <Scroll id="contact_scroll" background={:background}>
-          <Column padding={:space_lg} fill_width={true}>
-            {RemoteUI.intro("Messages that found you.", "A read-only view of the contact inbox—nothing here changes the originals.")}
-            <Spacer size={22} />
+          <Column padding={20} fill_width={true}>
             {content}
             <Spacer size={:space_xl} />
           </Column>
@@ -100,65 +97,15 @@ defmodule Bnana.ContactMessagesScreen do
   end
 
   defp message_content(%{messages: messages}) do
-    cards =
-      messages
-      |> Enum.map(&message_card/1)
-      |> Enum.intersperse(~MOB(<Spacer size={10} />))
+    messages
+    |> Enum.map(fn message ->
+      excerpt = String.slice(message["message"] || "", 0, 120)
+      timestamp = RemoteUI.short_time(message["inserted_at"])
 
-    ~MOB(<Column fill_width={true}>
-  {cards}
-</Column>)
-  end
-
-  defp message_card(message) do
-    email = message["email"] || "Unknown sender"
-    excerpt = (message["message"] || "") |> String.slice(0, 140)
-    timestamp = RemoteUI.short_time(message["inserted_at"])
-    tap = {self(), {:open_message, message["id"]}}
-    display_font = @display_font
-    ui_font = @ui_font
-
-    ~MOB"""
-    <Box
-      background={:surface}
-      border_color={:border}
-      border_width={1}
-      corner_radius={:radius_md}
-      padding={:space_md}
-      fill_width={true}
-      on_tap={tap}
-    >
-      <Column fill_width={true}>
-        <Row fill_width={true}>
-          <Column weight={1}>
-            <Text
-              text={email}
-              text_size={:base}
-              font={display_font}
-              font_weight="bold"
-              text_color={:on_surface}
-            />
-          </Column>
-          <Spacer size={8} />
-          <Text text="→" text_size={:base} text_color={:primary} />
-        </Row>
-        <Text
-          text={timestamp}
-          text_size={:xs}
-          font={ui_font}
-          text_color={:secondary}
-          padding_top={:space_xs}
-        />
-        <Text
-          text={excerpt}
-          text_size={:sm}
-          font={display_font}
-          text_color={:muted}
-          line_height={1.35}
-          padding_top={:space_xs}
-        />
-      </Column>
-    </Box>
-    """
+      RemoteUI.row(message["email"] || "Unknown sender", {:open_message, message["id"]},
+        subtitle: String.trim("#{timestamp}\n#{excerpt}")
+      )
+    end)
+    |> RemoteUI.group()
   end
 end

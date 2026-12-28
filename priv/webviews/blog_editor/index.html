@@ -22,15 +22,15 @@
 
       :root {
         color-scheme: dark;
-        --bg: #121212;
-        --surface: #181818;
-        --surface-raised: #202020;
-        --line: #2f363d;
-        --text: #dbd7ca;
-        --muted: #95938c;
-        --accent: #4d9375;
-        --accent-soft: #e6cc77;
-        --danger: #cb7676;
+        --bg: #000000;
+        --surface: #1c1c1e;
+        --surface-raised: #2c2c2e;
+        --line: #38383a;
+        --text: #ffffff;
+        --muted: #aeaeb2;
+        --accent: #0a84ff;
+        --accent-soft: #64b5ff;
+        --danger: #ff453a;
         --mono: "Fira Code", ui-monospace, monospace;
         --sans: "IBM Plex Sans", system-ui, sans-serif;
       }
@@ -85,13 +85,14 @@
         border-radius: 8px;
         background: transparent;
         color: var(--muted);
-        font-family: var(--mono);
+        font-family: system-ui;
         font-size: 14px;
       }
 
       .tab.active {
         background: var(--surface-raised);
-        color: var(--accent-soft);
+        color: var(--text);
+        font-weight: 600;
       }
 
       .back-trigger {
@@ -104,10 +105,9 @@
         display: block;
         margin: 0 0 7px;
         color: var(--muted);
-        font-family: var(--mono);
+        font-family: system-ui;
         font-size: 12px;
-        letter-spacing: .08em;
-        text-transform: uppercase;
+        font-weight: 600;
       }
 
       label[for="body"] { margin-top: 18px; }
@@ -161,7 +161,7 @@
         border-radius: 999px;
         background: var(--surface);
         color: var(--muted);
-        font-family: var(--mono);
+        font-family: system-ui;
         font-size: 11px;
       }
 
@@ -181,7 +181,7 @@
         background: var(--accent);
         color: white;
         box-shadow: 0 8px 24px rgb(0 0 0 / .35);
-        font-family: var(--mono);
+        font-family: system-ui;
         font-size: 20px;
         line-height: 1;
       }
@@ -227,15 +227,14 @@
       .callout-label, .card-title {
         margin-bottom: 6px;
         color: var(--accent);
-        font-family: var(--mono);
+        font-family: system-ui;
         font-size: 12px;
-        letter-spacing: .08em;
-        text-transform: uppercase;
+        font-weight: 600;
       }
 
       .callout.danger .callout-label { color: var(--danger); }
       .card-title { color: var(--text); font-size: 14px; text-transform: none; }
-      .details summary { cursor: pointer; color: var(--accent-soft); font-family: var(--mono); }
+      .details summary { cursor: pointer; color: var(--accent-soft); font-family: system-ui; }
       .details-body { margin-top: 12px; }
 
       .code-wrap {
@@ -250,7 +249,7 @@
         padding: 9px 12px;
         border-bottom: 1px solid var(--line);
         color: var(--muted);
-        font-family: var(--mono);
+        font-family: system-ui;
         font-size: 12px;
       }
 
@@ -296,7 +295,7 @@
         border-radius: 9px;
         background: var(--surface-raised);
         color: var(--text);
-        font-family: var(--mono);
+        font-family: system-ui;
         font-size: 13px;
         text-align: left;
       }
@@ -309,7 +308,7 @@
         border-radius: 9px;
         background: transparent;
         color: var(--muted);
-        font-family: var(--mono);
+        font-family: system-ui;
       }
 
       [hidden] { display: none !important; }

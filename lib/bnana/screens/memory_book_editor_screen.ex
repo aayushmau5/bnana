@@ -5,7 +5,7 @@ defmodule Bnana.MemoryBookEditorScreen do
 
   alias Bnana.{Actions, Memories, Photos, RemoteUI}
 
-  @ui_font :mono
+  @ui_font :default
 
   def mount(params, _session, socket) do
     {:ok,
@@ -251,13 +251,7 @@ defmodule Bnana.MemoryBookEditorScreen do
     photo_label = if assigns.photo_source, do: "Replace photo", else: "Add photo"
 
     ~MOB"""
-    <Column
-      background={:surface}
-      border_color={:border}
-      border_width={1}
-      padding={:space_md}
-      fill_width={true}
-    >
+    <Column background={:surface} padding={:space_md} fill_width={true}>
       {photo}
       {Actions.button(photo_label, :add_photo)}
       <Spacer size={10} />

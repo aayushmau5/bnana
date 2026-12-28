@@ -6,7 +6,6 @@ defmodule Bnana.BinScreen do
   alias Bnana.{PhoenixClient, RemoteUI}
 
   @display_font :default
-  @ui_font :mono
 
   def mount(_params, _session, socket) do
     PhoenixClient.subscribe()
@@ -27,14 +26,10 @@ defmodule Bnana.BinScreen do
 
     ~MOB"""
     <Column background={:background} fill_width={true} fill_height={true}>
-      {RemoteUI.header("Bin")}
+      {RemoteUI.header("Bin", {"plus", "New paste", :new_bin})}
       <Box background={:background} fill_width={true} fill_height={true} align="top">
         <Scroll id="bin_scroll" background={:background}>
-          <Column padding={:space_lg} fill_width={true}>
-            {RemoteUI.intro("Things kept for a while.", "Create, read, edit and clear pastes without leaving the app.")}
-            <Spacer size={18} />
-            {new_button()}
-            <Spacer size={22} />
+          <Column padding={20} fill_width={true}>
             {content}
             <Spacer size={:space_xl} />
           </Column>
@@ -110,78 +105,15 @@ defmodule Bnana.BinScreen do
   end
 
   defp paste_content(%{pastes: pastes}) do
-    cards =
-      pastes
-      |> Enum.map(&paste_card/1)
-      |> Enum.intersperse(~MOB(<Spacer size={10} />))
-
-    ~MOB(<Column fill_width={true}>
-  {cards}
-</Column>)
-  end
-
-  defp paste_card(paste) do
-    title = blank_fallback(paste["title"], "Untitled paste")
-    excerpt = paste["content"] |> blank_fallback("Empty paste") |> String.slice(0, 120)
-    expires = "expires #{RemoteUI.short_time(paste["expire_at"], "sometime")}"
-    tap = {self(), {:open_bin, paste["id"]}}
-    display_font = @display_font
-    ui_font = @ui_font
-
-    ~MOB"""
-    <Box
-      background={:surface}
-      border_color={:border}
-      border_width={1}
-      corner_radius={:radius_md}
-      padding={:space_md}
-      fill_width={true}
-      on_tap={tap}
-    >
-      <Column fill_width={true}>
-        <Row fill_width={true}>
-          <Column weight={1}>
-            <Text
-              text={title}
-              text_size={:lg}
-              font={display_font}
-              font_weight="bold"
-              text_color={:on_surface}
-            />
-          </Column>
-          <Spacer size={8} />
-          <Text text="→" text_size={:base} text_color={:primary} />
-        </Row>
-        <Text
-          text={expires}
-          text_size={:xs}
-          font={ui_font}
-          text_color={:secondary}
-          padding_top={:space_xs}
-        />
-        <Text
-          text={excerpt}
-          text_size={:sm}
-          font={ui_font}
-          text_color={:muted}
-          line_height={1.35}
-          padding_top={:space_xs}
-        />
-      </Column>
-    </Box>
-    """
-  end
-
-  defp new_button do
-    font = @ui_font
-    tap = {self(), :new_bin}
-    ~MOB(<Button
-  text="+  New paste"
-  font={font}
-  background={:primary}
-  text_color={:on_primary}
-  on_tap={tap}
-/>)
+    pastes
+    |> Enum.map(fn paste ->
+      title = blank_fallback(paste["title"], "Untitled paste")
+      excerpt = paste["content"] |> blank_fallback("Empty paste") |> String.slice(0, 100)
+      expires = RemoteUI.short_time(paste["expire_at"])
+      subtitle = if expires == "", do: excerpt, else: "#{excerpt}\nExpires #{expires}"
+      RemoteUI.row(title, {:open_bin, paste["id"]}, subtitle: subtitle)
+    end)
+    |> RemoteUI.group()
   end
 
   defp blank_fallback(value, fallback) when value in [nil, ""], do: fallback

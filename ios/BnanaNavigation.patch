@@ -1,0 +1,23 @@
+--- MobRootView.swift
++++ MobRootView.swift
+@@ -562,2 +562,3 @@
+                 // (MOB-481); one call keeps MobNodeView's body within budget.
++                .modifier(BnanaScrollMemory(id: isHorizontal ? nil : node.nativeViewId))
+                 .mobScrollBehaviors(node, isHorizontal: isHorizontal)
+@@ -3031,2 +3032,3 @@
+     // scheme avoids building nodes that were never built.
++    @State private var scrollHistory = BnanaScrollHistory()
+     @State private var slots: [MobNode?] = [nil, nil]
+@@ -3200,2 +3202,3 @@
+                 .environment(\.mobScreenIsActive, index == activeSlot)
++                .environment(\.bnanaPage, scrollHistory.pages[index])
+         }
+@@ -3237,2 +3240,3 @@
+         slotOpacity[incoming] = crossfading ? 0 : 1
++        scrollHistory.navigate(t, from: outgoing, to: incoming, replacing: replacesStack)
+         slots[incoming] = newRoot
+@@ -3304,3 +3308,3 @@
+         case "push", "pop":
+-            return .spring(response: 0.3, dampingFraction: 0.85)
++            return UIAccessibility.isReduceMotionEnabled ? nil : .smooth(duration: 0.24)
+         case "reset":

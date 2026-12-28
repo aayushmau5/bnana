@@ -3,11 +3,11 @@ defmodule Bnana.MemoryBookScreen do
 
   use Mob.Screen
 
-  alias Bnana.Memories
+  alias Bnana.{Memories, RemoteUI}
 
   @display_font :default
   @italic_font :italic
-  @ui_font :mono
+  @ui_font :default
   @months ~w(January February March April May June July August September October November December)
   @weekdays ~w(Monday Tuesday Wednesday Thursday Friday Saturday Sunday)
 
@@ -21,56 +21,13 @@ defmodule Bnana.MemoryBookScreen do
 
   defp list(assigns) do
     content = memory_collection(assigns.memories)
-    display_font = @display_font
-    italic_font = @italic_font
-    ui_font = @ui_font
-    back = {self(), :back}
-    create = {self(), :new_memory}
 
     ~MOB"""
     <Column background={:background} fill_width={true} fill_height={true}>
+      {RemoteUI.header("Memory Book", {"plus", "New memory", :new_memory})}
       <Box background={:background} fill_width={true} fill_height={true} align="top">
         <Scroll id="memory_book_scroll" background={:background}>
-          <Column padding={:space_lg} fill_width={true}>
-            <Row fill_width={true}>
-              <Icon
-                name="back"
-                text="Go back"
-                text_size={20.0}
-                width={48}
-                height={48}
-                text_color={:on_surface}
-                padding={:space_sm}
-                on_tap={back}
-              />
-              <Spacer />
-              <Box
-                width={48}
-                height={48}
-                background={:primary}
-                corner_radius={24}
-                align="center"
-                on_tap={create}
-              >
-                <Text text="+" text_size={28.0} font={ui_font} text_color={:on_primary} />
-              </Box>
-            </Row>
-            <Spacer size={12} />
-            <Text
-              text="memory book."
-              text_size={42.0}
-              font={display_font}
-              font_weight="bold"
-              text_color={:on_surface}
-            />
-            <Text
-              text="small days, kept gently."
-              text_size={:base}
-              font={italic_font}
-              text_color={:muted}
-              padding_top={:space_xs}
-            />
-            <Spacer size={30} />
+          <Column padding={20} fill_width={true}>
             {content}
             <Spacer size={:space_xl} />
           </Column>
@@ -112,14 +69,7 @@ defmodule Bnana.MemoryBookScreen do
     italic_font = @italic_font
 
     ~MOB"""
-    <Box
-      background={:surface}
-      border_color={:border}
-      border_width={1}
-      corner_radius={:radius_lg}
-      padding={:space_lg}
-      fill_width={true}
-    >
+    <Box background={:surface} corner_radius={:radius_lg} padding={:space_lg} fill_width={true}>
       <Column fill_width={true}>
         <Text
           text="The first page is waiting."
@@ -224,15 +174,11 @@ defmodule Bnana.MemoryBookScreen do
 
   defp memory_card(memory) do
     photo = photo(memory.photo_path)
-    display_font = @display_font
-    ui_font = @ui_font
     view = {self(), {:view_memory, memory.id}}
 
     ~MOB"""
     <Box
       background={:surface}
-      border_color={:border}
-      border_width={1}
       corner_radius={:radius_lg}
       padding={:space_md}
       fill_width={true}
@@ -241,24 +187,18 @@ defmodule Bnana.MemoryBookScreen do
       <Column fill_width={true}>
         {photo}
         <Row fill_width={true}>
-          <Text
-            text="MEMORY"
-            text_size={:xs}
-            font={ui_font}
-            text_color={:primary}
-            letter_spacing={1.2}
-          />
-          <Spacer />
-          <Text text="VIEW →" text_size={:xs} font={ui_font} text_color={:muted} />
+          <Column weight={1}>
+            <Text
+              text={memory.body}
+              text_size={:base}
+              font={:reading}
+              text_color={:on_surface}
+              line_height={1.5}
+            />
+          </Column>
+          <Spacer size={8} />
+          <Icon name="chevron.right" text_size={13} text_color={:muted} />
         </Row>
-        <Spacer size={8} />
-        <Text
-          text={memory.body}
-          text_size={:base}
-          font={display_font}
-          text_color={:on_surface}
-          line_height={1.5}
-        />
       </Column>
     </Box>
     """

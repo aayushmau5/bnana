@@ -22,12 +22,12 @@
 
       :root {
         color-scheme: dark;
-        --bg: #121212;
-        --surface: #181818;
-        --line: #2f363d;
-        --text: #dbd7ca;
-        --muted: #95938c;
-        --accent: #4d9375;
+        --bg: #000000;
+        --surface: #1c1c1e;
+        --line: #38383a;
+        --text: #ffffff;
+        --muted: #aeaeb2;
+        --accent: #0a84ff;
         --mono: "Fira Code", ui-monospace, monospace;
         --sans: "IBM Plex Sans", system-ui, sans-serif;
       }
@@ -48,24 +48,23 @@
         overscroll-behavior: none;
       }
 
-      #done { float: right; min-width: 64px; min-height: 44px; margin: 0 0 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: 16px var(--mono); }
+      #done { float: right; min-width: 64px; min-height: 44px; margin: 0 0 8px 12px; border: 1px solid var(--line); border-radius: 22px; background: var(--accent); color: var(--text); font: 600 16px system-ui; }
       #done:focus-visible { outline: 2px solid var(--accent); }
       [hidden] { display: none !important; }
 
       .date {
         margin: 0 0 10px;
         color: var(--accent);
-        font-family: var(--mono);
+        font-family: system-ui;
         font-size: 12px;
-        letter-spacing: .1em;
-        text-transform: uppercase;
+        font-weight: 600;
       }
 
       h1 {
         margin: 0 0 20px;
         color: var(--text);
         font-size: clamp(30px, 8vw, 38px);
-        font-weight: 400;
+        font-weight: 600;
         letter-spacing: -.025em;
         line-height: 1.15;
       }
@@ -80,9 +79,7 @@
         border: 1px solid var(--line);
         border-radius: 16px;
         outline: none;
-        background:
-          repeating-linear-gradient(to bottom, transparent 0 31px, rgb(47 54 61 / .55) 32px),
-          var(--surface);
+        background: var(--surface);
         color: var(--text);
         caret-color: var(--accent);
         font-family: var(--sans);

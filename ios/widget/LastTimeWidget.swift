@@ -79,16 +79,15 @@ private struct LastTimeWidgetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("LAST TIME")
-                .font(.custom("FiraCode-Regular", size: 11))
-                .tracking(1.3)
-                .foregroundStyle(BnanaColor.secondary)
+            Text("Last Time")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(BnanaColor.text)
             if entry.items.isEmpty {
                 Spacer(minLength: 0)
-                Text(entry.error ?? "Pin a few favourites in bnana.")
-                    .font(.custom("IBMPlexSans", size: 18))
+                Text(entry.error ?? "Pin a counter in Bnana.")
+                    .font(.system(size: 18))
                     .foregroundStyle(BnanaColor.text)
-                Text("a little memory for everyday life.")
+                Text("Choose up to three favourites.")
                     .font(.system(size: 11))
                     .foregroundStyle(BnanaColor.muted)
             } else if family == .systemSmall, let item = entry.items.first {
@@ -107,12 +106,12 @@ private struct LastTimeWidgetView: View {
     private func smallCard(_ item: LastTimeItem) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(item.name)
-                .font(.custom("IBMPlexSans", size: 20))
+                .font(.system(size: 20))
                 .foregroundStyle(BnanaColor.text)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
             Text(item.elapsed(on: entry.date))
-                .font(.custom("FiraCode-Regular", size: 12))
+                .font(.system(size: 12))
                 .foregroundStyle(item.isDue(on: entry.date) ? BnanaColor.secondary : BnanaColor.muted)
             Spacer(minLength: 0)
             actions(item, showLabel: true)
@@ -125,7 +124,7 @@ private struct LastTimeWidgetView: View {
                 Group {
                     if showLabel {
                         Text("Did it again")
-                            .font(.custom("FiraCode-Regular", size: 12))
+                            .font(.system(size: 12))
                             .padding(.horizontal, 8)
                     } else {
                         Image(systemName: "checkmark")
@@ -158,11 +157,11 @@ private struct LastTimeWidgetView: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(item.name)
-                    .font(.custom("IBMPlexSans", size: 14))
+                    .font(.system(size: 14))
                     .foregroundStyle(BnanaColor.text)
                     .lineLimit(1)
                 Text(item.elapsed(on: entry.date) + (item.isDue(on: entry.date) ? " · due again" : ""))
-                    .font(.custom("FiraCode-Regular", size: 10))
+                    .font(.system(size: 10))
                     .foregroundStyle(item.isDue(on: entry.date) ? BnanaColor.secondary : BnanaColor.muted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)

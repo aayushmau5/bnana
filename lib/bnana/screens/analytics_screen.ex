@@ -5,10 +5,13 @@ defmodule Bnana.AnalyticsScreen do
 
   alias Bnana.{PhoenixClient, RemoteUI}
 
-  @left 32
-  @right 280
+  @left 8
+  @right 236
+  @baseline 138
+  @plot_height 126
+  @average_color 0xFF30D158
   @display_font :default
-  @ui_font :mono
+  @ui_font :default
 
   def mount(_params, _session, socket) do
     PhoenixClient.subscribe()
@@ -17,7 +20,7 @@ defmodule Bnana.AnalyticsScreen do
     {:ok,
      socket
      |> Mob.Socket.assign(:stats, nil)
-     |> Mob.Socket.assign(:daily, nil)
+     |> Mob.Socket.assign(daily: nil, period: 30, day_index: nil, day_sheet: false)
      |> Mob.Socket.assign(:devices, nil)
      |> Mob.Socket.assign(:blogs_expanded, false)
      |> Mob.Socket.assign(:error, nil)}
@@ -28,12 +31,10 @@ defmodule Bnana.AnalyticsScreen do
 
     ~MOB"""
     <Column background={:background} fill_width={true} fill_height={true}>
-      {RemoteUI.header("Analytics")}
+      {RemoteUI.header("Analytics", {"refresh", "Refresh analytics", :refresh})}
       <Box background={:background} fill_width={true} fill_height={true} align="top">
         <Scroll id="analytics_scroll" background={:background}>
-          <Column padding={:space_lg} fill_width={true}>
-            {RemoteUI.intro("How the garden moves.", "Live totals, the last thirty days, and the shapes of visiting devices.")}
-            <Spacer size={22} />
+          <Column padding={20} fill_width={true}>
             {content}
             <Spacer size={:space_xl} />
           </Column>
@@ -46,14 +47,18 @@ defmodule Bnana.AnalyticsScreen do
 
   def handle_info({:tap, :back}, socket), do: {:noreply, Mob.Socket.pop_screen(socket)}
 
-  def handle_info({:drag, :visits, %{x: x}}, %{assigns: %{daily: [_ | _] = daily}} = socket) do
-    fraction = ((x - @left) / (@right - @left)) |> max(0) |> min(1)
-    index = round(fraction * (length(daily) - 1))
+  def handle_info({:tap, {:period, days}}, socket) when days in [7, 30] do
+    {:noreply, Mob.Socket.assign(socket, period: days, day_index: nil, day_sheet: false)}
+  end
+
+  def handle_info({:drag, :visits, %{x: x}}, %{assigns: %{daily: [_ | _]}} = socket) do
+    count = length(window(socket.assigns))
+    index = floor((x - @left) / slot_width(count)) |> max(0) |> min(count - 1)
     {:noreply, Mob.Socket.assign(socket, :day_index, index)}
   end
 
-  def handle_info({:tap, :visits}, %{assigns: %{daily: [_ | _] = daily}} = socket) do
-    index = socket.assigns[:day_index] || length(daily) - 1
+  def handle_info({:tap, :visits}, %{assigns: %{daily: [_ | _]}} = socket) do
+    index = socket.assigns[:day_index] || length(window(socket.assigns)) - 1
     {:noreply, Mob.Socket.assign(socket, day_index: index, day_sheet: true)}
   end
 
@@ -78,7 +83,11 @@ defmodule Bnana.AnalyticsScreen do
   def handle_info({:phoenix_reply, _ref, "daily-stats", "get-all", {:ok, data}}, socket) do
     {:noreply,
      socket
-     |> Mob.Socket.assign(daily: data["stats"] || [], day_index: nil, day_sheet: false)
+     |> Mob.Socket.assign(
+       daily: Enum.sort_by(data["stats"] || [], & &1["date"]),
+       day_index: nil,
+       day_sheet: false
+     )
      |> Mob.Socket.assign(:error, nil)}
   end
 
@@ -124,15 +133,13 @@ defmodule Bnana.AnalyticsScreen do
     ~MOB"""
     <Column fill_width={true}>
       {error}
+      {daily_section(assigns)}
+      <Spacer size={24} />
       {stats_section(assigns.stats)}
-      <Spacer size={28} />
-      {daily_section(assigns.daily, assigns[:day_index])}
       <Spacer size={28} />
       {devices_section(assigns.devices)}
       <Spacer size={24} />
       {blog_breakdown(assigns.stats, assigns.blogs_expanded)}
-      <Spacer size={24} />
-      {refresh_button()}
     </Column>
     """
   end
@@ -147,10 +154,11 @@ defmodule Bnana.AnalyticsScreen do
     <Column fill_width={true}>
       {RemoteUI.eyebrow("Totals")}
       <Spacer size={10} />
-      <Wrap fill_width={true} spacing={10} run_spacing={10}>
-        {metric_card("SITE VIEWS", main["views"])}
-        {metric_card("BATTLESHIP", battleship["views"])}
-      </Wrap>
+      <Row fill_width={true}>
+        {metric_card("Site views", main["views"])}
+        <Spacer size={12} />
+        {metric_card("Battleship", battleship["views"])}
+      </Row>
     </Column>
     """
   end
@@ -184,35 +192,17 @@ defmodule Bnana.AnalyticsScreen do
   end
 
   defp metric_card(label, value) do
-    display_font = @display_font
-    ui_font = @ui_font
-
     ~MOB"""
-    <Box
-      background={:surface}
-      border_color={:border}
-      border_width={1}
-      corner_radius={:radius_md}
-      padding={:space_md}
-      fill_width={false}
-    >
-      <Column>
-        <Text
-          text={RemoteUI.format_number(value)}
-          text_size={:"3xl"}
-          font={display_font}
-          font_weight="bold"
-          text_color={:on_surface}
-        />
-        <Text
-          text={label}
-          text_size={:xs}
-          font={ui_font}
-          text_color={:muted}
-          padding_top={:space_xs}
-        />
-      </Column>
-    </Box>
+    <Column weight={1} background={:surface} corner_radius={:radius_md} padding={14}>
+      <Text text={label} text_size={14} text_color={:muted} />
+      <Text
+        text={RemoteUI.format_number(value)}
+        text_size={24}
+        font_weight="bold"
+        text_color={:on_surface}
+        padding_top={5}
+      />
+    </Column>
     """
   end
 
@@ -226,14 +216,7 @@ defmodule Bnana.AnalyticsScreen do
     ui_font = @ui_font
 
     ~MOB"""
-    <Box
-      background={:surface}
-      border_color={:border}
-      border_width={1}
-      corner_radius={:radius_md}
-      padding={:space_md}
-      fill_width={true}
-    >
+    <Box background={:surface} corner_radius={:radius_md} padding={:space_md} fill_width={true}>
       <Column fill_width={true}>
         <Text
           text={title}
@@ -254,9 +237,13 @@ defmodule Bnana.AnalyticsScreen do
     """
   end
 
-  defp day_label(day), do: "#{day["date"]} · #{RemoteUI.format_number(day["views"] || 0)} visits"
+  defp visit_count(1), do: "1 visit"
+  defp visit_count(value), do: "#{RemoteUI.format_number(value)} visits"
 
-  defp day_sheet(%{day_sheet: true, daily: daily, day_index: index}) do
+  defp day_label(day), do: "#{day["date"]} · #{visit_count(day["views"] || 0)}"
+
+  defp day_sheet(%{day_sheet: true, day_index: index} = assigns) do
+    daily = window(assigns)
     day = Enum.at(daily, index)
     previous = if index > 0, do: Enum.at(daily, index - 1)
 
@@ -280,140 +267,181 @@ defmodule Bnana.AnalyticsScreen do
 
   defp day_sheet(_), do: []
 
-  defp daily_section(nil, _index), do: RemoteUI.loading("Drawing thirty days…")
+  defp window(assigns), do: Enum.take(assigns.daily, -(assigns[:period] || 30))
+  defp slot_width(count), do: (@right - @left) / count
 
-  defp daily_section(daily, index) do
-    total = Enum.reduce(daily, 0, &((&1["views"] || 0) + &2))
-    copy = "#{RemoteUI.format_number(total)} visits across the last 30 days"
-    ui_font = @ui_font
-    ops = chart_ops(daily, index)
+  defp daily_section(%{daily: nil}), do: RemoteUI.loading("Loading visits…")
 
-    selection =
-      cond do
-        is_integer(index) -> day_label(Enum.at(daily, index))
-        daily == [] -> ""
-        true -> "Drag to explore · Tap for details"
-      end
+  defp daily_section(%{daily: []}) do
+    ~MOB(<Text text="No visits yet" text_color={:muted} text_size={17} padding={16} />)
+  end
+
+  defp daily_section(assigns) do
+    daily = window(assigns)
+    index = assigns[:day_index]
+    period = assigns[:period] || 30
+    total = Enum.sum(Enum.map(daily, &(&1["views"] || 0)))
+    average = total / length(daily)
+
+    caption =
+      if index, do: day_label(Enum.at(daily, index)), else: "Drag to explore · Tap for details"
+
+    days = if length(daily) == 1, do: "1 day", else: "#{length(daily)} days"
+    summary = "#{visit_count(total)} in #{days}"
+
+    average_text =
+      if average < 10 and average != round(average),
+        do: Float.to_string(Float.round(average, 1)),
+        else: RemoteUI.format_number(round(average))
+
+    ops = chart_ops(daily, average, index)
+    average_color = @average_color
 
     ~MOB"""
     <Column fill_width={true}>
-      {RemoteUI.eyebrow("Daily movement")}
-      <Spacer size={10} />
-      <Box
-        background={:surface}
-        border_color={:border}
-        border_width={1}
-        corner_radius={:radius_lg}
-        padding={:space_md}
+      <Row fill_width={true} padding={3} background={:surface_raised} corner_radius={11}>
+        {segment(7, period)}
+        {segment(30, period)}
+      </Row>
+      <Spacer size={16} />
+      <Column
         fill_width={true}
+        background={:surface}
+        corner_radius={:radius_lg}
+        padding_top={16}
+        padding_bottom={14}
       >
-        <Column fill_width={true}>
-          <Text text={copy} text_size={:sm} font={ui_font} text_color={:muted} />
-          <Spacer size={14} />
-          <Box align="center" fill_width={true}>
-            <Canvas
-              width={288}
-              height={176}
-              draw={ops}
-              on_drag={{self(), :visits}}
-              on_tap={{self(), :visits}}
+        <Column fill_width={true} padding_left={16} padding_right={16}>
+          <Row fill_width={true}>
+            <Box width={16} height={3} corner_radius={1.5} background={average_color} />
+            <Spacer size={7} />
+            <Text
+              text="Daily average"
+              text_size={16}
+              font_weight="semibold"
+              text_color={:on_surface}
             />
-          </Box>
-          <Text text={selection} font={ui_font} text_size={:sm} text_color={:secondary} />
+          </Row>
+          <Row fill_width={true}>
+            <Text text={average_text} text_size={34} font_weight="bold" text_color={:on_surface} />
+            <Spacer size={6} />
+            <Text
+              text={if average_text == "1", do: "visit", else: "visits"}
+              text_size={17}
+              text_color={:muted}
+            />
+          </Row>
+          <Text text={summary} text_size={14} text_color={:muted} />
         </Column>
+        <Spacer size={14} />
+        <Box align="center" fill_width={true}>
+          <Canvas
+            width={280}
+            height={168}
+            draw={ops}
+            accessibility_label={summary}
+            on_drag={{self(), :visits}}
+            on_tap={{self(), :visits}}
+          />
+        </Box>
+        <Spacer size={10} />
+        <Text
+          text={caption}
+          text_size={14}
+          text_color={if index, do: :primary, else: :muted}
+          fill_width={true}
+          text_align="center"
+        />
+      </Column>
+    </Column>
+    """
+  end
+
+  defp segment(days, period) do
+    selected = days == period
+    label = "#{days} Days"
+
+    ~MOB"""
+    <Column weight={1}>
+      <Box
+        fill_width={true}
+        padding={9}
+        corner_radius={9}
+        align="center"
+        background={if selected, do: 0xFF636366, else: :surface_raised}
+        accessibility_label={if selected, do: label <> ", selected", else: label}
+        accessibility_role="button"
+        on_tap={{self(), {:period, days}}}
+      >
+        <Text
+          text={label}
+          text_size={14}
+          font_weight={if selected, do: "semibold", else: "regular"}
+          text_color={:on_surface}
+        />
       </Box>
     </Column>
     """
   end
 
-  defp chart_ops([], _index) do
-    [
-      Mob.Canvas.line(32, 140, 280, 140, color: :border, width: 1),
-      Mob.Canvas.text(26, 135, "0",
-        color: :muted,
-        size: 10,
-        family: Bnana.Theme.mono_face(),
-        anchor: :end
-      ),
-      Mob.Canvas.text(156, 72, "No visits yet",
-        color: :muted,
-        size: 14,
-        family: Bnana.Theme.mono_face(),
-        anchor: :center
-      )
-    ]
-  end
+  defp chart_ops(daily, average, selected) do
+    count = length(daily)
+    slot = slot_width(count)
+    width = min(23, slot * 0.74)
+    limit = daily |> Enum.map(&(&1["views"] || 0)) |> Enum.max() |> axis_max()
+    height = fn value -> value / limit * @plot_height end
 
-  defp chart_ops(daily, selected) do
-    values = Enum.map(daily, &(&1["views"] || 0))
-    axis_max = axis_max(Enum.max(values, fn -> 0 end))
-    count = max(length(values) - 1, 1)
-    left = @left
-    right = @right
-    top = 10
-    bottom = 140
-
-    points =
-      values
-      |> Enum.with_index()
-      |> Enum.map(fn {value, index} ->
-        x = left + index / count * (right - left)
-        y = bottom - value / axis_max * (bottom - top)
-        {x, y}
-      end)
-
-    y_axis =
-      for value <- [axis_max, div(axis_max, 2), 0] do
-        y = bottom - value / axis_max * (bottom - top)
+    grid =
+      for value <- [limit, div(limit, 2), 0] do
+        y = @baseline - height.(value)
 
         [
-          Mob.Canvas.line(left, y, right, y, color: :border, width: 1, opacity: 0.7),
-          Mob.Canvas.text(left - 6, y - 5, RemoteUI.format_number(value),
+          Mob.Canvas.line(@left, y, @right, y, color: :border, width: 1, dash: [3, 2]),
+          Mob.Canvas.text(@right + 5, y - 6, RemoteUI.format_number(value),
             color: :muted,
-            size: 10,
-            family: Bnana.Theme.mono_face(),
-            anchor: :end
+            size: 10
           )
         ]
       end
-      |> List.flatten()
 
-    x_axis =
-      daily
-      |> x_axis_entries()
-      |> Enum.map(fn {entry, index, anchor} ->
-        x = left + index / count * (right - left)
+    bars =
+      for {day, i} <- Enum.with_index(daily), value = day["views"] || 0, value > 0 do
+        h = max(1, height.(value))
+        x = @left + (i + 0.5) * slot
+        opacity = if is_nil(selected) or selected == i, do: 1.0, else: 0.35
 
-        Mob.Canvas.text(x, 153, chart_date(entry),
-          color: :muted,
-          size: 10,
-          family: Bnana.Theme.mono_face(),
-          anchor: anchor
+        Mob.Canvas.rect(x - width / 2, @baseline - h, width, h,
+          color: :primary,
+          fill: true,
+          radius: min(3, width / 2),
+          opacity: opacity
         )
-      end)
+      end
 
-    dots =
-      Enum.map(points, fn {x, y} ->
-        Mob.Canvas.circle(x, y, 2.5, color: :secondary, fill: true)
-      end)
+    labels =
+      for {day, i} <- Enum.with_index(daily), rem(i, ceil(count / 7)) == 0 do
+        x = @left + (i + 0.5) * slot
+        Mob.Canvas.text(x, 147, axis_label(day, count), color: :muted, size: 11, anchor: :center)
+      end
 
-    highlight =
-      if is_integer(selected) do
-        {x, y} = Enum.at(points, selected)
+    y = @baseline - height.(average)
 
-        [
-          Mob.Canvas.line(x, top, x, bottom, color: :muted, width: 1),
-          Mob.Canvas.circle(x, y, 6, color: :secondary, fill: true),
-          Mob.Canvas.circle(x, y, 3, color: :background, fill: true)
-        ]
+    guide =
+      if average > 0 do
+        [Mob.Canvas.line(@left, y, @right, y, color: @average_color, width: 1.5, dash: [5, 3])]
       else
         []
       end
 
-    y_axis ++
-      x_axis ++
-      [Mob.Canvas.path(points, color: :primary, width: 3, cap: :round, join: :round)] ++
-      dots ++ highlight
+    List.flatten([grid, bars, labels, guide])
+  end
+
+  defp axis_label(day, count) do
+    case Date.from_iso8601(day["date"] || "") do
+      {:ok, date} when count <= 7 -> Calendar.strftime(date, "%a")
+      {:ok, date} -> Integer.to_string(date.day)
+      _ -> ""
+    end
   end
 
   defp axis_max(value) when value <= 4, do: 4
@@ -424,26 +452,6 @@ defmodule Bnana.AnalyticsScreen do
   defp axis_max(value), do: ceil_to(value, 500)
 
   defp ceil_to(value, step), do: div(value + step - 1, step) * step
-
-  defp x_axis_entries(daily) do
-    last = length(daily) - 1
-
-    [
-      {Enum.at(daily, 0), 0, :start},
-      {Enum.at(daily, div(last, 2)), div(last, 2), :center},
-      {Enum.at(daily, last), last, :end}
-    ]
-    |> Enum.uniq_by(fn {_entry, index, _anchor} -> index end)
-  end
-
-  defp chart_date(%{
-         "date" =>
-           <<_year::binary-size(4), "-", month::binary-size(2), "-", day::binary-size(2),
-             _::binary>>
-       }),
-       do: "#{month}/#{day}"
-
-  defp chart_date(_entry), do: ""
 
   defp devices_section(nil), do: RemoteUI.loading("Reading visitor devices…")
 
@@ -473,23 +481,20 @@ defmodule Bnana.AnalyticsScreen do
     |> Enum.group_by(&(&1[key] || "Unknown"), &(&1["count"] || 0))
     |> Enum.map(fn {label, counts} -> {label, Enum.sum(counts)} end)
     |> Enum.sort_by(&elem(&1, 1), :desc)
-    |> Enum.take(6)
   end
 
   defp device_group(title, entries) do
     total = max(Enum.reduce(entries, 0, fn {_label, count}, sum -> sum + count end), 1)
-    rows = Enum.map(entries, fn {label, count} -> device_row(label, count, total) end)
+
+    rows =
+      entries
+      |> Enum.take(6)
+      |> Enum.map(fn {label, count} -> device_row(label, count, total) end)
+
     display_font = @display_font
 
     ~MOB"""
-    <Box
-      background={:surface}
-      border_color={:border}
-      border_width={1}
-      corner_radius={:radius_md}
-      padding={:space_md}
-      fill_width={true}
-    >
+    <Box background={:surface} corner_radius={:radius_md} padding={:space_md} fill_width={true}>
       <Column fill_width={true}>
         <Text
           text={title}
@@ -526,18 +531,6 @@ defmodule Bnana.AnalyticsScreen do
       <Spacer size={10} />
     </Column>
     """
-  end
-
-  defp refresh_button do
-    font = @ui_font
-    tap = {self(), :refresh}
-    ~MOB(<Button
-  text="Refresh analytics"
-  font={font}
-  background={:surface_raised}
-  text_color={:primary}
-  on_tap={tap}
-/>)
   end
 
   defp format_reason(reason) when is_binary(reason), do: reason

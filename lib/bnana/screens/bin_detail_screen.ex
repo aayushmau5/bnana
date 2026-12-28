@@ -6,7 +6,7 @@ defmodule Bnana.BinDetailScreen do
   alias Bnana.{Actions, PhoenixClient, RemoteUI}
 
   @display_font :default
-  @ui_font :mono
+  @ui_font :default
 
   def mount(params, _session, socket) do
     record = Map.get(params, :record, %{})
@@ -30,7 +30,7 @@ defmodule Bnana.BinDetailScreen do
       {Bnana.Panes.header(assigns, "Paste")}
       <Box background={:background} fill_width={true} fill_height={true} align="top">
         <Scroll id="bin_detail_scroll" background={:background}>
-          <Column padding={:space_lg} fill_width={true}>
+          <Column padding={20} fill_width={true}>
             <Text
               text={title}
               text_size={:"3xl"}
@@ -42,14 +42,12 @@ defmodule Bnana.BinDetailScreen do
               text={expires}
               text_size={:xs}
               font={ui_font}
-              text_color={:secondary}
+              text_color={:muted}
               padding_top={:space_xs}
             />
             <Spacer size={20} />
             <Box
               background={:surface}
-              border_color={:border}
-              border_width={1}
               corner_radius={:radius_md}
               padding={:space_md}
               fill_width={true}
@@ -57,7 +55,7 @@ defmodule Bnana.BinDetailScreen do
               <Text
                 text={content}
                 text_size={:base}
-                font={ui_font}
+                font={:mono}
                 text_color={:on_surface}
                 line_height={1.5}
               />

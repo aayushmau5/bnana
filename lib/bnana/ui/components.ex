@@ -4,114 +4,124 @@ defmodule Bnana.RemoteUI do
   import Mob.Sigil
 
   @display_font :default
-  @italic_font :italic
-  @ui_font :mono
+  @ui_font :default
 
-  def header(title) do
-    display_font = @display_font
-    tap = {self(), :back}
+  def header(title, action \\ nil) do
+    back = {self(), :back}
+
+    trailing =
+      case action do
+        nil -> ~MOB(<Box width={48} height={48} />)
+        {symbol, label, tag} -> icon_button(symbol, label, tag)
+      end
 
     ~MOB"""
-    <Row background={:background} fill_width={true}>
-      <Icon
-        name="back"
-        text="Go back"
-        text_size={20.0}
-        text_color={:on_surface}
+    <Row background={:background} fill_width={true} padding_left={6} padding_right={6}>
+      <Box
         width={48}
         height={48}
-        padding={12}
-        on_tap={tap}
-      />
+        align="center"
+        on_tap={back}
+        accessibility_label="Back"
+        accessibility_role="button"
+      >
+        <Box width={36} height={36} align="center" corner_radius={18} background={:surface}>
+          <Icon name="back" text_size={18} text_color={:on_surface} />
+        </Box>
+      </Box>
       <Column weight={1}>
         <Text
           text={title}
-          text_size={:xl}
+          text_size={17}
+          font_weight="semibold"
           text_color={:on_surface}
-          font={display_font}
-          font_weight="bold"
           text_align="center"
           fill_width={true}
-          padding_top={:space_sm}
-          padding_bottom={:space_sm}
         />
       </Column>
-      <Box width={48} height={48} />
+      {trailing}
     </Row>
     """
   end
 
-  def eyebrow(text) do
-    font = @ui_font
-    label = String.upcase(text)
-
-    ~MOB(<Text text={label} text_size={:xs} font={font} text_color={:secondary} letter_spacing={1.3} />)
+  def icon_button(symbol, label, tag, color \\ :primary) do
+    ~MOB"""
+    <Box
+      width={48}
+      height={48}
+      align="center"
+      on_tap={{self(), tag}}
+      accessibility_label={label}
+      accessibility_role="button"
+    >
+      <Icon name={symbol} text_size={21} text_color={color} />
+    </Box>
+    """
   end
 
-  def intro(title, copy) do
-    display_font = @display_font
-    italic_font = @italic_font
+  def eyebrow(label) do
+    ~MOB(<Text text={label} text_size={15} font_weight="semibold" text_color={:muted} padding_left={12} />)
+  end
+
+  def group(rows, inset \\ 16) do
+    divider = ~MOB"""
+    <Column fill_width={true} padding_left={inset}>
+      <Divider color={:border} thickness={0.5} />
+    </Column>
+    """
+
+    content = Enum.intersperse(rows, divider)
 
     ~MOB"""
-    <Column fill_width={true}>
-      <Text
-        text={title}
-        text_size={:"3xl"}
-        font={display_font}
-        font_weight="bold"
-        text_color={:on_surface}
-      />
-      <Text
-        text={copy}
-        text_size={:base}
-        font={italic_font}
-        text_color={:muted}
-        line_height={1.4}
-        padding_top={:space_xs}
-      />
+    <Column background={:surface} corner_radius={:radius_lg} fill_width={true}>
+      {content}
     </Column>
     """
   end
 
-  def menu_button(title, copy, tag) do
-    display_font = @display_font
-    italic_font = @italic_font
-    ui_font = @ui_font
-    tap = {self(), tag}
+  def menu_row(title, symbol, color, tag, subtitle \\ nil) do
+    icon = ~MOB"""
+    <Box width={30} height={30} background={color} corner_radius={8} align="center">
+      <Icon name={symbol} text_size={16} text_color={:on_primary} />
+    </Box>
+    """
+
+    row(title, tag, subtitle: subtitle, leading: icon)
+  end
+
+  def row(title, tag, opts \\ []) do
+    subtitle = opts[:subtitle]
+    detail = opts[:detail]
+    leading = opts[:leading]
+    label = Enum.join(Enum.reject([title, subtitle, detail], &is_nil/1), ", ")
 
     ~MOB"""
     <Box
-      background={:surface}
-      border_color={:border}
-      border_width={1}
-      corner_radius={:radius_lg}
-      padding={:space_lg}
       fill_width={true}
-      on_tap={tap}
+      on_tap={{self(), tag}}
+      accessibility_label={label}
+      accessibility_role="button"
+      padding_left={16}
+      padding_right={16}
+      padding_top={12}
+      padding_bottom={12}
     >
-      <Column fill_width={true}>
-        <Row fill_width={true}>
-          <Column weight={1}>
-            <Text
-              text={title}
-              text_size={:xl}
-              font={display_font}
-              font_weight="bold"
-              text_color={:on_surface}
-            />
-          </Column>
-          <Spacer size={8} />
-          <Text text="→" text_size={:lg} font={ui_font} text_color={:primary} />
-        </Row>
-        <Text
-          text={copy}
-          text_size={:sm}
-          font={italic_font}
-          text_color={:muted}
-          line_height={1.35}
-          padding_top={:space_xs}
-        />
-      </Column>
+      <Row fill_width={true}>
+        {leading || []}
+        <Spacer :if={leading} size={12} />
+        <Column weight={1}>
+          <Text
+            text={title}
+            text_size={17}
+            text_color={:on_surface}
+            font_weight={if subtitle, do: "semibold", else: "regular"}
+          />
+          <Text :if={subtitle} text={subtitle} text_size={14} text_color={:muted} padding_top={3} />
+        </Column>
+        <Spacer size={8} />
+        <Text :if={detail} text={detail} text_size={15} text_color={:muted} padding_right={8} />
+        <Icon name="chevron.right" text_size={13} text_color={0xFF78787E} />
+      </Row>
     </Box>
     """
   end
@@ -125,8 +135,6 @@ defmodule Bnana.RemoteUI do
     ~MOB"""
     <Box
       background={:surface_raised}
-      border_color={:border}
-      border_width={1}
       corner_radius={:radius_md}
       padding={:space_md}
       fill_width={true}
@@ -173,8 +181,6 @@ defmodule Bnana.RemoteUI do
     ~MOB"""
     <Box
       background={:surface_raised}
-      border_color={:border}
-      border_width={1}
       corner_radius={:radius_md}
       padding={:space_sm}
       fill_width={true}
@@ -191,8 +197,8 @@ defmodule Bnana.RemoteUI do
     """
   end
 
-  def loading(label \\ "Gathering data…") do
-    font = @italic_font
+  def loading(label \\ "Loading…") do
+    font = :default
 
     ~MOB"""
     <Column fill_width={true} padding={:space_lg}>
@@ -240,11 +246,11 @@ defmodule Bnana.RemoteUI do
 
   def short_time(value, _fallback), do: to_string(value)
 
-  defp status_copy(:connected), do: {"PHOENIX CONNECTED", :primary}
-  defp status_copy(:connecting), do: {"CONNECTING TO PHOENIX", :secondary}
-  defp status_copy(:needs_secret), do: {"AUTHENTICATION NEEDED", :secondary}
-  defp status_copy(:suspended), do: {"PAUSED IN BACKGROUND", :muted}
-  defp status_copy(:offline), do: {"OFFLINE", :error}
-  defp status_copy(:error), do: {"CONNECTION ERROR", :error}
-  defp status_copy(_), do: {"NOT CONNECTED", :muted}
+  defp status_copy(:connected), do: {"Connected", 0xFF30D158}
+  defp status_copy(:connecting), do: {"Connecting…", :secondary}
+  defp status_copy(:needs_secret), do: {"Sign in to Phoenix", :secondary}
+  defp status_copy(:suspended), do: {"Paused", :muted}
+  defp status_copy(:offline), do: {"Offline", :error}
+  defp status_copy(:error), do: {"Connection error", :error}
+  defp status_copy(_), do: {"Not connected", :muted}
 end

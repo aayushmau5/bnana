@@ -9,8 +9,8 @@ defmodule Bnana.Actions do
     button = ~MOB"""
     <Button
       text={label}
-      font={:mono}
-      text_size={:sm}
+      font={:default}
+      text_size={16}
       background={:surface_raised}
       text_color={color}
       on_tap={tap}

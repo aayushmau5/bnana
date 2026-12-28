@@ -6,7 +6,7 @@ defmodule Bnana.MemoryScreen do
   alias Bnana.Memories
 
   @display_font :default
-  @ui_font :mono
+  @ui_font :default
   @months ~w(January February March April May June July August September October November December)
 
   def mount(%{id: id} = params, _session, socket) do
@@ -23,8 +23,8 @@ defmodule Bnana.MemoryScreen do
     ~MOB"""
     <Column background={:background} fill_width={true} fill_height={true}>
       {Bnana.Panes.header(assigns, "Memory")}
-      <Scroll background={:background}>
-        <Column padding={:space_lg} fill_width={true}>
+      <Scroll id="memory_scroll" background={:background}>
+        <Column padding={20} fill_width={true}>
           {content}
           <Spacer size={:space_xl} />
         </Column>
@@ -82,7 +82,6 @@ defmodule Bnana.MemoryScreen do
   end
 
   defp memory_content(memory, confirm_delete) do
-    display_font = @display_font
     ui_font = @ui_font
     date = format_date(memory.memory_date)
     photo = photo(memory.photo_path)
@@ -91,19 +90,13 @@ defmodule Bnana.MemoryScreen do
 
     ~MOB"""
     <Column fill_width={true}>
-      <Text
-        text={String.upcase(date)}
-        text_size={:xs}
-        font={ui_font}
-        text_color={:secondary}
-        letter_spacing={1.3}
-      />
+      <Text text={date} text_size={:xs} font={ui_font} text_color={:muted} />
       <Spacer size={14} />
       {photo}
       <Text
         text={memory.body}
         text_size={:lg}
-        font={display_font}
+        font={:reading}
         text_color={:on_surface}
         line_height={1.65}
       />

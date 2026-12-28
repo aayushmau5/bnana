@@ -21,8 +21,18 @@ defmodule Bnana.UIAuditTest do
 
     assert {:ok, :json_tree} = Mob.Renderer.render(sheet, :ios, TestBridge)
     assert_received {:tree, json}
-    assert json =~ "IBMPlexSans"
-    assert json =~ "FiraCode-Regular"
+    assert json =~ "sans-serif"
+
+    for {tree, face} <- [
+          {Bnana.BinDetailScreen.render(%{record: %{"content" => "code"}, confirm_delete: false}),
+           "FiraCode-Regular"},
+          {Bnana.ContactMessageScreen.render(%{record: %{"message" => "hello"}}), "IBMPlexSans"}
+        ] do
+      assert {:ok, :json_tree} = Mob.Renderer.render(tree, :ios, TestBridge)
+      assert_received {:tree, native}
+      assert native =~ face
+    end
+
     assert json =~ "on_dismiss"
     assert json =~ "on_tap"
   end
@@ -45,10 +55,20 @@ defmodule Bnana.UIAuditTest do
        %{connection: %{status: :needs_secret, configured?: false}, secret: ""}},
       {Bnana.AnalyticsScreen,
        %{stats: %{}, daily: [], devices: [], blogs_expanded: true, error: nil}},
+      {Bnana.AnalyticsScreen,
+       %{
+         stats: %{},
+         daily: [%{"date" => "2026-01-01", "views" => 30}],
+         devices: [%{"count" => 3}],
+         blogs_expanded: false,
+         error: nil
+       }},
       {Bnana.BinScreen, %{pastes: [], error: nil}},
       {Bnana.BinDetailScreen, %{record: %{}, confirm_delete: false}},
       {Bnana.WorkspacesScreen, %{workspaces: [], error: nil}},
       {Bnana.NotesScreen, %{workspace: %{}, notes: [], pending_delete: nil, error: nil}},
+      {Bnana.NotesScreen,
+       %{workspace: %{}, notes: [%{"id" => 1, "text" => "One"}], pending_delete: 1, error: nil}},
       {Bnana.CommentsScreen,
        %{blogs: [], selected_blog: nil, blog_picker_expanded: false, comments: [], error: nil}},
       {Bnana.ContactMessagesScreen, %{messages: [], error: nil}},

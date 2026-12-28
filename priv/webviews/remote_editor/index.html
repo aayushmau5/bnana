@@ -6,26 +6,27 @@
     <style>
       @font-face { font-family: "IBM Plex Sans"; src: local("IBMPlexSans"), url("../../fonts/IBMPlexSans.ttf") format("truetype"); }
       @font-face { font-family: "Fira Code"; src: local("FiraCode-Regular"), url("../../fonts/FiraCode-Regular.ttf") format("truetype"); }
-      :root { color-scheme: dark; --bg:#121212; --surface:#181818; --raised:#202020; --line:#2f363d; --text:#dbd7ca; --muted:#95938c; --green:#4d9375; --gold:#e6cc77; --red:#cb7676; --mono:"Fira Code",ui-monospace,monospace; --sans:"IBM Plex Sans",system-ui,sans-serif; }
+      :root { color-scheme: dark; --bg:#000000; --surface:#1c1c1e; --raised:#2c2c2e; --line:#38383a; --text:#ffffff; --muted:#aeaeb2; --accent:#0a84ff; --accent-soft:#64b5ff; --red:#ff453a; --mono:"Fira Code",ui-monospace,monospace; --sans:"IBM Plex Sans",system-ui,sans-serif; }
       * { box-sizing: border-box; }
       html, body { min-height:100%; margin:0; background:var(--bg); color:var(--text); }
       body { padding:calc(12px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom)); font-family:var(--sans); }
-      nav { display:grid; grid-template-columns:44px minmax(0, 1fr) 84px; align-items:center; gap:6px; margin-bottom:24px; padding:5px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
-      button { min-height:44px; border:0; border-radius:8px; font-family:var(--mono); font-size:14px; }
-      #back { background:transparent; color:var(--gold); font-size:20px; }
-      #save { background:var(--green); color:#121212; }
+      nav { display:grid; grid-template-columns:44px minmax(0, 1fr) 84px; align-items:center; gap:6px; margin-bottom:24px; padding:5px; background:var(--bg); }
+      button { min-height:44px; border:0; border-radius:8px; font-family:system-ui; font-size:14px; }
+      #back { background:var(--surface); border-radius:50%; color:var(--accent-soft); font-size:20px; }
+      #save { background:var(--accent); border-radius:22px; color:#ffffff; font-weight:600; }
       #save[disabled] { opacity:.6; }
-      #state { overflow:hidden; color:var(--muted); font-family:var(--mono); font-size:12px; text-align:center; text-overflow:ellipsis; white-space:nowrap; }
-      button:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+      #state { overflow:hidden; color:var(--muted); font-family:system-ui; font-size:12px; text-align:center; text-overflow:ellipsis; white-space:nowrap; }
+      button:focus-visible { outline:2px solid var(--accent-soft); outline-offset:2px; }
       main { display:grid; gap:18px; }
-      h1 { margin:0 0 4px; font-size:38px; line-height:1.05; }
+      h1 { margin:0 0 4px; font-size:34px; line-height:1.05; }
       section { display:grid; gap:8px; }
-      label { color:var(--muted); font-family:var(--mono); font-size:12px; letter-spacing:.1em; text-transform:uppercase; }
+      label { color:var(--muted); font-family:system-ui; font-size:14px; font-weight:600; }
       input, textarea, select { display:block; width:100%; margin:0; border:1px solid var(--line); border-radius:10px; outline:none; background:var(--surface); color:var(--text); }
-      input:focus, textarea:focus, select:focus { border-color:var(--green); }
+      input:focus, textarea:focus, select:focus { border-color:var(--accent); }
       input { min-height:52px; padding:12px 14px; font:23px var(--sans); }
-      textarea { min-height:50dvh; padding:14px; resize:none; font-family:var(--mono); font-size:16px; line-height:1.65; caret-color:var(--green); }
-      select { min-height:52px; padding:0 14px; font-family:var(--mono); font-size:16px; }
+      textarea { min-height:50dvh; padding:14px; resize:none; font-family:var(--sans); font-size:16px; line-height:1.65; caret-color:var(--accent); }
+      body:has(#expiry-wrap:not([hidden])) textarea { font-family:var(--mono); }
+      select { min-height:52px; padding:0 14px; font-family:system-ui; font-size:16px; }
       .error { color:var(--red) !important; }
       [hidden] { display:none !important; }
     </style>

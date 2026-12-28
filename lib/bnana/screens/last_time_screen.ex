@@ -20,34 +20,30 @@ defmodule Bnana.LastTimeScreen do
   end
 
   def render(assigns) do
-    content = if assigns.editor, do: editor(assigns.editor), else: collection(assigns)
     error = if assigns.error, do: RemoteUI.error(assigns.error), else: []
 
     ~MOB"""
     <Column background={:background} fill_width={true} fill_height={true}>
-      {RemoteUI.header("Last time")}
+      {RemoteUI.header("Last Time", {"plus", "New counter", :new})}
       <Box background={:background} fill_width={true} fill_height={true} align="top">
         <Scroll id="last_time_scroll" background={:background}>
-          <Column padding={:space_lg} fill_width={true}>
-            <Text
-              text="a little memory for everyday life."
-              font={:italic}
-              text_size={:lg}
-              text_color={:muted}
-            />
-            <Spacer size={20} />
-            {error}
-            {content}
+          <Column padding={20} fill_width={true}>
+            {if assigns.editor, do: [], else: error}
+            {collection(assigns)}
             <Spacer size={24} />
           </Column>
         </Scroll>
       </Box>
+      {editor_sheet(assigns.editor, error)}
     </Column>
     """
   end
 
+  def handle_info({:dismiss, :counter}, socket),
+    do: {:noreply, Mob.Socket.assign(socket, editor: nil, error: nil)}
+
   def handle_info({:tap, :back}, %{assigns: %{editor: editor}} = socket) when not is_nil(editor),
-    do: {:noreply, Mob.Socket.assign(socket, :editor, nil)}
+    do: handle_info({:dismiss, :counter}, socket)
 
   def handle_info({:tap, :back}, socket), do: {:noreply, Mob.Socket.pop_screen(socket)}
 
@@ -58,8 +54,9 @@ defmodule Bnana.LastTimeScreen do
      |> Mob.Socket.assign(:error, nil)}
   end
 
-  def handle_info({:change, field, value}, socket) when field in [:name, :rhythm] do
-    {:noreply, Mob.Socket.assign(socket, :editor, Map.put(socket.assigns.editor, field, value))}
+  def handle_info({:change, field, value}, %{assigns: %{editor: editor}} = socket)
+      when field in [:name, :rhythm] and is_map(editor) do
+    {:noreply, Mob.Socket.assign(socket, :editor, Map.put(editor, field, value))}
   end
 
   def handle_info({:change, :date, value}, socket),
@@ -77,7 +74,7 @@ defmodule Bnana.LastTimeScreen do
   def handle_info({:tap, {:edit, id}}, socket) do
     item = Enum.find(socket.assigns.items, &(&1["id"] == id))
     editor = %{id: id, name: item["name"], rhythm: to_string(item["interval_days"] || "")}
-    {:noreply, Mob.Socket.assign(socket, :editor, editor)}
+    {:noreply, Mob.Socket.assign(socket, editor: editor, error: nil)}
   end
 
   def handle_info({:tap, {:details, id}}, socket) do
@@ -147,6 +144,25 @@ defmodule Bnana.LastTimeScreen do
     |> Mob.Socket.assign(:error, nil)
   end
 
+  defp editor_sheet(nil, _error), do: []
+
+  defp editor_sheet(editor, error) do
+    title = if editor.id, do: "Edit counter", else: "New counter"
+
+    ~MOB"""
+    <Sheet id="counter" detents={[:medium, :large]} on_dismiss={{self(), :counter}}>
+      <Scroll background={:background}>
+        <Column padding={20} fill_width={true}>
+          <Text text={title} text_size={22} font_weight="bold" text_color={:on_surface} />
+          <Spacer size={16} />
+          {error}
+          {editor(editor)}
+        </Column>
+      </Scroll>
+    </Sheet>
+    """
+  end
+
   defp editor(editor) do
     name_change = {self(), :name}
     rhythm_change = {self(), :rhythm}
@@ -171,7 +187,7 @@ defmodule Bnana.LastTimeScreen do
         on_change={rhythm_change}
       />
       <Text
-        text="A gentle amber hint when due. No rhythm needed."
+        text="Set an optional interval to highlight overdue counters."
         text_color={:muted}
         text_size={:sm}
         padding_top={:space_sm}
@@ -189,7 +205,7 @@ defmodule Bnana.LastTimeScreen do
     empty =
       if assigns.items == [],
         do: ~MOB(<Text
-  text="When did you last…? Add a chore, a little care, or something you love. Then log whenever it happens."
+  text="Tap + to add your first counter."
   font={:default}
   text_size={:xl}
   text_color={:muted}
@@ -199,7 +215,6 @@ defmodule Bnana.LastTimeScreen do
 
     ~MOB"""
     <Column fill_width={true}>
-      {button("+  Something to remember", :new, true)}
       <Text
         text="Pin up to three favourites for your home screen."
         text_size={:sm}
@@ -230,19 +245,12 @@ defmodule Bnana.LastTimeScreen do
 
     ~MOB"""
     <Column fill_width={true}>
-      <Box
-        background={:surface}
-        border_color={color}
-        border_width={1}
-        corner_radius={:radius_lg}
-        padding={:space_md}
-        fill_width={true}
-      >
+      <Box background={:surface} corner_radius={:radius_lg} padding={:space_md} fill_width={true}>
         <Column fill_width={true}>
           <Text text={item["name"]} font={:default} text_size={:xl} text_color={:on_surface} />
           <Text
             text={elapsed}
-            font={:mono}
+            font={:default}
             text_size={:lg}
             text_color={color}
             padding_top={:space_sm}
@@ -320,7 +328,7 @@ defmodule Bnana.LastTimeScreen do
     color = if primary, do: :on_primary, else: :primary
     ~MOB(<Button
   text={text}
-  font={:mono}
+  font={:default}
   text_size={:sm}
   background={background}
   text_color={color}

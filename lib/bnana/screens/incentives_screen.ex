@@ -7,7 +7,7 @@ defmodule Bnana.IncentivesScreen do
 
   @display_font :default
   @italic_font :italic
-  @ui_font :mono
+  @ui_font :default
 
   def mount(%{link_id: link_id}, _session, socket) do
     case Links.get_link(link_id) do
@@ -44,9 +44,7 @@ defmodule Bnana.IncentivesScreen do
       {RemoteUI.header("Incentives")}
       <Box background={:background} fill_width={true} fill_height={true} align="top">
         <Scroll id="incentives_scroll" background={:background}>
-          <Column padding={:space_lg} fill_width={true}>
-            {RemoteUI.intro("Is it worth the detour?", "A few reasons to read the original, before you decide.")}
-            <Spacer size={22} />
+          <Column padding={20} fill_width={true}>
             <Text
               text={assigns.title}
               text_size={:lg}
@@ -155,14 +153,7 @@ defmodule Bnana.IncentivesScreen do
     tap = {self(), :connect_incentives}
 
     ~MOB"""
-    <Box
-      background={:surface}
-      border_color={:border}
-      border_width={1}
-      corner_radius={:radius_lg}
-      padding={:space_lg}
-      fill_width={true}
-    >
+    <Box background={:surface} corner_radius={:radius_lg} padding={:space_lg} fill_width={true}>
       <Column fill_width={true}>
         <Text text="Connect incentives" text_size={:lg} font={font} text_color={:on_surface} />
         <Text
@@ -320,14 +311,7 @@ defmodule Bnana.IncentivesScreen do
     number = index |> Integer.to_string() |> String.pad_leading(2, "0")
 
     ~MOB"""
-    <Box
-      background={:surface}
-      border_color={:border}
-      border_width={1}
-      corner_radius={:radius_md}
-      padding={:space_md}
-      fill_width={true}
-    >
+    <Box background={:surface} corner_radius={:radius_md} padding={:space_md} fill_width={true}>
       <Row fill_width={true} align="top">
         <Box background={:primary} corner_radius={:radius_pill} width={34} height={34} align="center">
           <Text text={number} text_size={:xs} font={ui_font} text_color={:on_primary} />

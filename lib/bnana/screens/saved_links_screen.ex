@@ -6,7 +6,7 @@ defmodule Bnana.SavedLinksScreen do
   alias Bnana.{Actions, Links, RemoteUI}
 
   @display_font :default
-  @ui_font :mono
+  @ui_font :default
 
   def mount(_params, _session, socket) do
     {:ok,
@@ -21,12 +21,10 @@ defmodule Bnana.SavedLinksScreen do
 
     ~MOB"""
     <Column background={:background} fill_width={true} fill_height={true}>
-      {RemoteUI.header("Saved links")}
+      {RemoteUI.header("Saved Links")}
       <Box background={:background} fill_width={true} fill_height={true} align="top">
         <Scroll id="saved_links_scroll" background={:background}>
-          <Column padding={:space_lg} fill_width={true}>
-            {RemoteUI.intro("A trail back.", "Links saved from around your phone, ready when you are.")}
-            <Spacer size={22} />
+          <Column padding={20} fill_width={true}>
             {content}
             <Spacer size={:space_xl} />
           </Column>
@@ -124,7 +122,7 @@ defmodule Bnana.SavedLinksScreen do
 
     ~MOB(<Text
   text="Nothing saved yet."
-  text_size={:lg}
+  text_size={17}
   font={font}
   text_color={:muted}
   text_align="center"
@@ -132,14 +130,7 @@ defmodule Bnana.SavedLinksScreen do
   end
 
   defp link_content(links) do
-    cards =
-      links
-      |> Enum.map(&link_card/1)
-      |> Enum.intersperse(~MOB(<Spacer size={10} />))
-
-    ~MOB(<Column fill_width={true}>
-  {cards}
-</Column>)
+    RemoteUI.group(Enum.map(links, &link_card/1))
   end
 
   defp link_card(link) do
@@ -151,30 +142,21 @@ defmodule Bnana.SavedLinksScreen do
     ui_font = @ui_font
 
     ~MOB"""
-    <Box
-      background={:surface}
-      border_color={:border}
-      border_width={1}
-      corner_radius={:radius_md}
-      padding={:space_md}
-      fill_width={true}
-      on_swipe_left={reveal}
-      on_swipe_right={close}
-    >
+    <Box padding={:space_md} fill_width={true} on_swipe_left={reveal} on_swipe_right={close}>
       <Column fill_width={true}>
         <Row fill_width={true}>
           <Column weight={1}>
             <Text
               text={title}
-              text_size={:lg}
+              text_size={17}
               font={display_font}
-              font_weight="bold"
+              font_weight="semibold"
               text_color={title_color}
             />
           </Column>
           <Spacer size={8} />
           {read_badge(link.read_at)}
-          <Text text="↗" text_size={:base} font={ui_font} text_color={:primary} />
+          {RemoteUI.icon_button("ellipsis.circle", "Link actions", {:reveal_link_actions, link.id})}
         </Row>
         <Text
           text={link.url}
@@ -203,8 +185,8 @@ defmodule Bnana.SavedLinksScreen do
         text="Incentives"
         text_size={:sm}
         font={ui_font}
-        background={:primary}
-        text_color={:on_primary}
+        background={:surface_raised}
+        text_color={:primary}
         on_tap={incentives}
       />
       <Button
@@ -212,10 +194,9 @@ defmodule Bnana.SavedLinksScreen do
         text_size={:sm}
         font={ui_font}
         background={:surface_raised}
-        text_color={:on_surface}
+        text_color={:primary}
         on_tap={open}
       />
-      {Actions.button("More", {:reveal_link_actions, link.id})}
     </Wrap>
     """
   end

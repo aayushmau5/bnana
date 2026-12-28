@@ -5,9 +5,8 @@ defmodule Bnana.LinkCaptureScreen do
 
   alias Bnana.{Links, RemoteUI}
 
-  @display_font :default
   @italic_font :italic
-  @ui_font :mono
+  @ui_font :default
 
   def mount(%{url: url} = params, _session, socket) do
     {:ok,
@@ -20,8 +19,6 @@ defmodule Bnana.LinkCaptureScreen do
   end
 
   def render(assigns) do
-    display_font = @display_font
-    italic_font = @italic_font
     ui_font = @ui_font
     change = {self(), :link_title}
     save = {self(), :save_link}
@@ -33,29 +30,10 @@ defmodule Bnana.LinkCaptureScreen do
       <Sheet id="capture" detents={[:medium, :large]} on_dismiss={{self(), :cancel}}>
         <Box background={:background} fill_width={true} fill_height={true} align="top">
           <Scroll id="link_capture_scroll" background={:background}>
-            <Column padding={:space_lg} fill_width={true}>
-              <Text
-                text="Keep this one close."
-                text_size={:"3xl"}
-                font={display_font}
-                font_weight="bold"
-                text_color={:on_surface}
-              />
-              <Text
-                text="Give it a useful name, then save it for later."
-                text_size={:base}
-                font={italic_font}
-                text_color={:muted}
-                padding_top={:space_xs}
-              />
-              <Spacer size={24} />
-              <Text
-                text="TITLE"
-                text_size={:xs}
-                font={ui_font}
-                text_color={:secondary}
-                letter_spacing={1.3}
-              />
+            <Column padding={20} fill_width={true}>
+              <Text text="Save Link" text_size={22} font_weight="bold" text_color={:on_surface} />
+              <Spacer size={16} />
+              {RemoteUI.eyebrow("Title")}
               <Spacer size={8} />
               <TextField
                 id="link_title"
@@ -68,8 +46,6 @@ defmodule Bnana.LinkCaptureScreen do
               <Spacer size={18} />
               <Box
                 background={:surface}
-                border_color={:border}
-                border_width={1}
                 corner_radius={:radius_md}
                 padding={:space_md}
                 fill_width={true}

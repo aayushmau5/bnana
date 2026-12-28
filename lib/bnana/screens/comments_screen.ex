@@ -6,7 +6,7 @@ defmodule Bnana.CommentsScreen do
   alias Bnana.{Actions, PhoenixClient, RemoteUI}
 
   @display_font :default
-  @ui_font :mono
+  @ui_font :default
 
   def mount(_params, _session, socket) do
     PhoenixClient.subscribe()
@@ -31,9 +31,7 @@ defmodule Bnana.CommentsScreen do
       {RemoteUI.header("Comments")}
       <Box background={:background} fill_width={true} fill_height={true} align="top">
         <Scroll id="comments_scroll" background={:background}>
-          <Column padding={:space_lg} fill_width={true}>
-            {RemoteUI.intro("Conversations in the margins.", "Choose a blog, review its threads, and reply or moderate in place.")}
-            <Spacer size={20} />
+          <Column padding={20} fill_width={true}>
             {picker}
             <Spacer size={20} />
             {comments}
@@ -271,46 +269,24 @@ defmodule Bnana.CommentsScreen do
     content = comment["content"] || ""
     timestamp = RemoteUI.short_time(comment["updated_at"] || comment["inserted_at"])
 
-    border = if depth > 0, do: :primary, else: :border
-    display_font = @display_font
-    ui_font = @ui_font
-
     ~MOB"""
-    <Box
-      background={:surface}
-      border_color={border}
-      border_width={1}
-      corner_radius={:radius_md}
-      padding={:space_md}
-      fill_width={true}
-    >
-      <Column fill_width={true}>
-        <Text
-          text={author}
-          text_size={:base}
-          font={display_font}
-          font_weight="bold"
-          text_color={:on_surface}
-        />
-        <Text
-          text={timestamp}
-          text_size={:xs}
-          font={ui_font}
-          text_color={:secondary}
-          padding_top={:space_xs}
-        />
-        <Text
-          text={content}
-          text_size={:sm}
-          font={display_font}
-          text_color={:on_surface}
-          line_height={1.45}
-          padding_top={:space_sm}
-        />
-        <Spacer size={12} />
-        {Actions.button("Comment actions", {:actions, comment["id"]})}
-      </Column>
-    </Box>
+    <Column fill_width={true} background={:surface} corner_radius={:radius_md} padding={16}>
+      <Row fill_width={true}>
+        <Column weight={1}>
+          <Text text={author} text_size={17} font_weight="semibold" text_color={:on_surface} />
+          <Text text={timestamp} text_size={14} text_color={:muted} padding_top={3} />
+        </Column>
+        {RemoteUI.icon_button("ellipsis.circle", "Comment actions", {:actions, comment["id"]})}
+      </Row>
+      <Text
+        text={content}
+        text_size={16}
+        font={:reading}
+        text_color={:on_surface}
+        line_height={1.4}
+        padding_top={8}
+      />
+    </Column>
     """
   end
 

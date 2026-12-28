@@ -5,22 +5,12 @@ private let appGroup = "group.com.aayushmau5.bnana"
 private let widgetKind = "com.aayushmau5.bnana.analytics"
 
 enum BnanaColor {
-    static let surface = Color(red: 24 / 255, green: 24 / 255, blue: 24 / 255)
-    static let border = Color(red: 47 / 255, green: 54 / 255, blue: 61 / 255)
-    static let primary = Color(red: 77 / 255, green: 147 / 255, blue: 117 / 255)
-    static let secondary = Color(red: 230 / 255, green: 204 / 255, blue: 119 / 255)
-    static let text = Color(red: 219 / 255, green: 215 / 255, blue: 202 / 255)
-    static let muted = Color(red: 149 / 255, green: 147 / 255, blue: 140 / 255)
-}
-
-private extension Font {
-    static func bnanaDisplay(_ size: CGFloat) -> Font {
-        .custom("IBMPlexSans", size: size)
-    }
-
-    static func bnanaMono(_ size: CGFloat) -> Font {
-        .custom("FiraCode-Regular", size: size)
-    }
+    static let surface = Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255)
+    static let border = Color.white.opacity(0.14)
+    static let primary = Color(red: 10 / 255, green: 132 / 255, blue: 1)
+    static let secondary = Color.orange
+    static let text = Color.white
+    static let muted = Color.white.opacity(0.65)
 }
 
 private struct AnalyticsSnapshot: Codable {
@@ -107,21 +97,19 @@ private struct SmallAnalyticsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("TOTALS")
-                .font(.bnanaMono(11))
-                .tracking(1.3)
-                .foregroundStyle(BnanaColor.secondary)
+            Text("All time")
+                .font(.system(size: 11))
+                .foregroundStyle(BnanaColor.text)
             Spacer()
             Text(snapshot.totalViews.formatted())
-                .font(.bnanaDisplay(36).weight(.bold))
+                .font(.system(size: 36).weight(.bold))
                 .minimumScaleFactor(0.7)
                 .foregroundStyle(BnanaColor.text)
             Text("site views")
-                .font(.bnanaMono(12))
-                .textCase(.uppercase)
+                .font(.system(size: 12))
                 .foregroundStyle(BnanaColor.muted)
-            Text("Last updated \(snapshot.updatedAt.formatted(date: .abbreviated, time: .shortened))")
-                .font(.bnanaMono(10))
+            Text("Updated \(snapshot.updatedAt.formatted(date: .abbreviated, time: .shortened))")
+                .font(.system(size: 10))
                 .foregroundStyle(BnanaColor.muted)
         }
     }
@@ -133,32 +121,30 @@ private struct MediumAnalyticsView: View {
     var body: some View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 5) {
-                Text("TODAY")
-                    .font(.bnanaMono(11))
-                    .tracking(1.3)
-                    .foregroundStyle(BnanaColor.secondary)
+                Text("Today")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(BnanaColor.text)
                 Text(snapshot.todayViews.formatted())
-                    .font(.bnanaDisplay(38).weight(.bold))
+                    .font(.system(size: 38).weight(.bold))
                     .minimumScaleFactor(0.7)
                     .foregroundStyle(BnanaColor.text)
-                Text("VIEWS")
-                    .font(.bnanaMono(11))
+                Text("views")
+                    .font(.system(size: 11))
                     .foregroundStyle(BnanaColor.muted)
                 Spacer()
-                Text("Last updated \(snapshot.updatedAt.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.bnanaMono(10))
+                Text("Updated \(snapshot.updatedAt.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.system(size: 10))
                     .foregroundStyle(BnanaColor.muted)
             }
             .frame(maxWidth: 90, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 9) {
-                Text("DAILY MOVEMENT")
-                    .font(.bnanaMono(11))
-                    .tracking(1.1)
-                    .foregroundStyle(BnanaColor.secondary)
+                Text("Daily visits")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(BnanaColor.text)
                 MovementChart(values: snapshot.dailyViews)
-                Text("LAST 7 DAYS")
-                    .font(.bnanaMono(10))
+                Text("Last 7 days")
+                    .font(.system(size: 10))
                     .foregroundStyle(BnanaColor.muted)
             }
         }
@@ -170,9 +156,10 @@ private struct MovementChart: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let points = chartPoints(in: geometry.size)
-
-            ZStack {
+            let maximum = CGFloat(max(values.max() ?? 0, 1))
+            let slot = geometry.size.width / CGFloat(max(values.count, 1))
+            let height = geometry.size.height
+            ZStack(alignment: .bottomLeading) {
                 VStack(spacing: 0) {
                     Divider().overlay(BnanaColor.border)
                     Spacer()
@@ -180,44 +167,18 @@ private struct MovementChart: View {
                     Spacer()
                     Divider().overlay(BnanaColor.border)
                 }
-
-                if points.count > 1 {
-                    Path { path in
-                        path.move(to: points[0])
-                        for point in points.dropFirst() {
-                            path.addLine(to: point)
-                        }
-                    }
-                    .stroke(
-                        BnanaColor.primary,
-                        style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)
-                    )
-                }
-
-                ForEach(Array(points.enumerated()), id: \.offset) { _, point in
-                    Circle()
-                        .fill(BnanaColor.secondary)
-                        .frame(width: 5, height: 5)
-                        .position(point)
+                ForEach(values.indices, id: \.self) { index in
+                    let bar = height * CGFloat(values[index]) / maximum
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(BnanaColor.primary)
+                        .frame(width: slot * 0.70, height: bar)
+                        .position(x: (CGFloat(index) + 0.5) * slot, y: height - bar / 2)
                 }
             }
         }
-    }
-
-    private func chartPoints(in size: CGSize) -> [CGPoint] {
-        guard !values.isEmpty else { return [] }
-
-        let maximum = CGFloat(max(values.max() ?? 0, 1))
-        let denominator = CGFloat(max(values.count - 1, 1))
-        let verticalPadding: CGFloat = 3
-
-        return values.enumerated().map { index, value in
-            CGPoint(
-                x: CGFloat(index) / denominator * size.width,
-                y: size.height - verticalPadding
-                    - CGFloat(value) / maximum * max(size.height - verticalPadding * 2, 1)
-            )
-        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Daily visits")
+        .accessibilityValue(values.map { $0.formatted() }.joined(separator: ", "))
     }
 }
 
@@ -225,11 +186,11 @@ private struct EmptyAnalyticsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("bnana.")
-                .font(.bnanaDisplay(24).weight(.bold))
+                .font(.system(size: 24).weight(.bold))
                 .foregroundStyle(BnanaColor.text)
             Spacer()
             Text("Open bnana to load analytics.")
-                .font(.bnanaMono(11))
+                .font(.system(size: 11))
                 .foregroundStyle(BnanaColor.muted)
         }
     }

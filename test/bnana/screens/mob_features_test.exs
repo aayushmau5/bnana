@@ -75,6 +75,64 @@ defmodule Bnana.MobFeaturesTest do
     refute find(AnalyticsScreen.render(socket.assigns), :sheet)
   end
 
+  test "changing the visit period updates the bars, average and detail dates together" do
+    daily = for i <- 1..10, do: %{"date" => Date.to_iso8601(Date.new!(2026, 1, i)), "views" => i}
+
+    socket =
+      simulate(AnalyticsScreen, %{
+        daily: daily,
+        stats: %{},
+        devices: [],
+        blogs_expanded: false,
+        error: nil
+      })
+
+    {:noreply, socket} = AnalyticsScreen.handle_info({:tap, {:period, 7}}, socket)
+    tree = AnalyticsScreen.render(socket.assigns)
+    assert text(tree) =~ "49 visits in 7 days"
+    assert find(tree, :text, text: "7")
+    assert Enum.count(find(tree, :canvas).props.draw, &(&1.op == :rect)) == 7
+
+    {:noreply, socket} = AnalyticsScreen.handle_info({:drag, :visits, %{x: 12}}, socket)
+    {:noreply, socket} = AnalyticsScreen.handle_info({:tap, :visits}, socket)
+    assert text(AnalyticsScreen.render(socket.assigns)) =~ "2026-01-04 · 4 visits"
+
+    {:noreply, socket} = AnalyticsScreen.handle_info({:tap, {:period, 30}}, socket)
+    tree = AnalyticsScreen.render(socket.assigns)
+    refute find(tree, :sheet)
+    assert socket.assigns.day_index == nil
+    assert text(tree) =~ "55 visits in 10 days"
+    assert Enum.count(find(tree, :canvas).props.draw, &(&1.op == :rect)) == 10
+  end
+
+  test "empty days have no phantom bars and a zero count can still be selected" do
+    data = %{
+      daily: [%{"date" => "2026-01-01", "views" => 0}],
+      stats: %{},
+      devices: [],
+      blogs_expanded: false,
+      error: nil
+    }
+
+    socket = simulate(AnalyticsScreen, data)
+    {:noreply, socket} = AnalyticsScreen.handle_info({:tap, :visits}, socket)
+    tree = AnalyticsScreen.render(socket.assigns)
+    assert text(tree) =~ "2026-01-01 · 0 visits"
+    refute Enum.any?(find(tree, :canvas).props.draw, &(&1.op == :rect))
+    refute find(AnalyticsScreen.render(%{data | daily: []}), :canvas)
+  end
+
+  test "editing a counter keeps the original list mounted under the sheet" do
+    socket = simulate(Bnana.LastTimeScreen, %{items: [], error: nil, editor: nil})
+    {:noreply, socket} = Bnana.LastTimeScreen.handle_info({:tap, :new}, socket)
+    tree = assert_renderable(Bnana.LastTimeScreen.render(socket.assigns))
+    assert find(tree, :sheet, id: "counter")
+    assert find(tree, :scroll, id: "last_time_scroll")
+    assert find(tree, :text_field, id: "last_time_name")
+    {:noreply, socket} = Bnana.LastTimeScreen.handle_info({:dismiss, :counter}, socket)
+    refute find(Bnana.LastTimeScreen.render(socket.assigns), :sheet)
+  end
+
   test "wide Bin and Contact open beside the list, compact windows push a screen" do
     for {screen, key, tag, detail, label} <- [
           {BinScreen, :pastes, :open_bin, Bnana.BinDetailScreen, "Paste actions"},

@@ -6,7 +6,7 @@ defmodule Bnana.ContactMessageScreen do
   alias Bnana.RemoteUI
 
   @display_font :default
-  @ui_font :mono
+  @ui_font :default
 
   def mount(params, _session, socket) do
     record = Map.get(params, :record, %{})
@@ -26,7 +26,7 @@ defmodule Bnana.ContactMessageScreen do
       {Bnana.Panes.header(assigns, "Message")}
       <Box background={:background} fill_width={true} fill_height={true} align="top">
         <Scroll id="contact_message_scroll" background={:background}>
-          <Column padding={:space_lg} fill_width={true}>
+          <Column padding={20} fill_width={true}>
             <Text
               text={email}
               text_size={:"2xl"}
@@ -38,14 +38,12 @@ defmodule Bnana.ContactMessageScreen do
               text={timestamp}
               text_size={:xs}
               font={ui_font}
-              text_color={:secondary}
+              text_color={:muted}
               padding_top={:space_xs}
             />
             <Spacer size={20} />
             <Box
               background={:surface}
-              border_color={:border}
-              border_width={1}
               corner_radius={:radius_md}
               padding={:space_lg}
               fill_width={true}
@@ -53,7 +51,7 @@ defmodule Bnana.ContactMessageScreen do
               <Text
                 text={body}
                 text_size={:base}
-                font={display_font}
+                font={:reading}
                 text_color={:on_surface}
                 line_height={1.55}
               />

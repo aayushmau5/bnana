@@ -6,7 +6,7 @@ defmodule Bnana.BlogsScreen do
 
   @display_font :default
   @italic_font :italic
-  @ui_font :mono
+  @ui_font :default
 
   def mount(_params, _session, socket) do
     {:ok,
@@ -20,14 +20,10 @@ defmodule Bnana.BlogsScreen do
 
     ~MOB"""
     <Column background={:background} fill_width={true} fill_height={true}>
-      {RemoteUI.header("Blogs")}
+      {RemoteUI.header("Blogs", {"square.and.pencil", "New draft", :create_draft})}
       <Box background={:background} fill_width={true} fill_height={true} align="top">
         <Scroll id="blogs_scroll" background={:background}>
-          <Column padding={:space_lg} fill_width={true}>
-            {intro()}
-            <Spacer size={20} />
-            {create_button()}
-            <Spacer size={24} />
+          <Column padding={20} fill_width={true}>
             {drafts}
             <Spacer size={:space_xl} />
           </Column>
@@ -144,57 +140,13 @@ defmodule Bnana.BlogsScreen do
     |> close_actions()
   end
 
-  defp intro do
-    italic_font = @italic_font
-    ui_font = @ui_font
-
-    ~MOB"""
-    <Column fill_width={true}>
-      <Text
-        text="Write whenever it finds you."
-        text_size={:lg}
-        text_color={:on_surface}
-        font={italic_font}
-      />
-      <Text
-        text="Everything here is saved as a work in progress."
-        text_size={:sm}
-        text_color={:muted}
-        font={ui_font}
-        padding_top={:space_xs}
-      />
-    </Column>
-    """
-  end
-
-  defp create_button do
-    ui_font = @ui_font
-    tap = {self(), :create_draft}
-
-    ~MOB(<Button
-  text="+  Start a new blog"
-  text_size={:base}
-  font={ui_font}
-  background={:primary}
-  text_color={:on_primary}
-  on_tap={tap}
-/>)
-  end
-
   defp draft_collection([]) do
     italic_font = @italic_font
 
     ~MOB"""
-    <Box
-      background={:surface}
-      border_color={:border}
-      border_width={1}
-      corner_radius={:radius_md}
-      padding={:space_lg}
-      fill_width={true}
-    >
+    <Box background={:surface} corner_radius={:radius_md} padding={:space_lg} fill_width={true}>
       <Text
-        text="No wandering thoughts yet."
+        text="No drafts yet."
         text_size={:lg}
         text_color={:muted}
         font={italic_font}
@@ -204,35 +156,16 @@ defmodule Bnana.BlogsScreen do
     """
   end
 
-  defp draft_collection(drafts) do
-    cards =
-      drafts
-      |> Enum.map(&draft_card/1)
-      |> Enum.intersperse(~MOB(<Spacer size={12} />))
-
-    ~MOB"""
-    <Column fill_width={true}>
-      {cards}
-    </Column>
-    """
-  end
+  defp draft_collection(drafts), do: RemoteUI.group(Enum.map(drafts, &draft_card/1))
 
   defp draft_card(draft) do
     ~MOB"""
-    <Box
-      background={:surface}
-      border_color={:border}
-      border_width={1}
-      corner_radius={:radius_md}
-      padding={:space_md}
-      fill_width={true}
-    >
-      <Column fill_width={true}>
+    <Row fill_width={true} padding_right={4}>
+      <Column weight={1}>
         {draft_open_target(draft)}
-        <Spacer size={12} />
-        {Actions.button("Draft actions", {:actions, draft.id})}
       </Column>
-    </Box>
+      {RemoteUI.icon_button("ellipsis.circle", "Draft actions", {:actions, draft.id})}
+    </Row>
     """
   end
 
@@ -254,7 +187,7 @@ defmodule Bnana.BlogsScreen do
     tap = {self(), {:open_draft, draft.id}}
 
     ~MOB"""
-    <Box id={id} fill_width={true} on_tap={tap}>
+    <Box id={id} padding={16} fill_width={true} on_tap={tap}>
       <Row fill_width={true}>
         {draft_copy(draft)}
       </Row>
@@ -266,7 +199,7 @@ defmodule Bnana.BlogsScreen do
     display_font = @display_font
     ui_font = @ui_font
     title = display_title(draft.title)
-    status = "WIP  ·  #{relative_time(draft.updated_at)}"
+    status = "Draft · #{relative_time(draft.updated_at)}"
     body = excerpt(draft.body)
 
     ~MOB"""
@@ -285,13 +218,7 @@ defmodule Bnana.BlogsScreen do
         font={ui_font}
         padding_top={:space_xs}
       />
-      <Text
-        text={body}
-        text_size={:sm}
-        text_color={:muted}
-        font={display_font}
-        padding_top={:space_xs}
-      />
+      <Text text={body} text_size={:sm} text_color={:muted} font={:reading} padding_top={:space_xs} />
     </Column>
     """
   end
@@ -299,7 +226,7 @@ defmodule Bnana.BlogsScreen do
   defp display_title(title) when title in [nil, ""], do: "Untitled draft"
   defp display_title(title), do: title
 
-  defp excerpt(body) when body in [nil, ""], do: "Tap to catch the first thought…"
+  defp excerpt(body) when body in [nil, ""], do: "Empty draft"
 
   defp excerpt(body) do
     body

@@ -65,13 +65,16 @@ defmodule Bnana.LinksFlowTest do
     end
   end
 
-  test "a captured URL directly opens the capture form" do
-    {:ok, screen} = Mob.Screen.start_link(HomeScreen, %{})
-    Process.register(screen, :mob_screen)
+  defp start_home do
+    screen =
+      start_supervised!(%{id: :mob_screen, start: {Mob.Screen, :start_link, [HomeScreen, %{}]}})
 
-    on_exit(fn ->
-      if Process.alive?(screen), do: GenServer.stop(screen)
-    end)
+    Process.register(screen, :mob_screen)
+    screen
+  end
+
+  test "a captured URL directly opens the capture form" do
+    screen = start_home()
 
     assert :ok = DeepLinks.open("https://example.com")
     assert Mob.Screen.get_current_module(screen) == LinkCaptureScreen
@@ -84,12 +87,7 @@ defmodule Bnana.LinksFlowTest do
   end
 
   test "the capture form saves and pops to the links list" do
-    {:ok, screen} = Mob.Screen.start_link(HomeScreen, %{})
-    Process.register(screen, :mob_screen)
-
-    on_exit(fn ->
-      if Process.alive?(screen), do: GenServer.stop(screen)
-    end)
+    screen = start_home()
 
     DeepLinks.open("https://example.com/article")
     assert Mob.Screen.get_socket(screen).assigns.title == "example.com"

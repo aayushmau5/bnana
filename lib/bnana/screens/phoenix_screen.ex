@@ -5,7 +5,7 @@ defmodule Bnana.PhoenixScreen do
 
   alias Bnana.{PhoenixClient, RemoteUI}
 
-  @ui_font :mono
+  @ui_font :default
 
   def mount(_params, _session, socket) do
     PhoenixClient.subscribe()
@@ -24,9 +24,7 @@ defmodule Bnana.PhoenixScreen do
       {RemoteUI.header("Phoenix")}
       <Box background={:background} fill_width={true} fill_height={true} align="top">
         <Scroll id="phoenix_scroll" background={:background}>
-          <Column padding={:space_lg} fill_width={true}>
-            {RemoteUI.intro("A window into the site.", "Live data and small tools, carried by a Phoenix Channel.")}
-            <Spacer size={18} />
+          <Column padding={20} fill_width={true}>
             {RemoteUI.status_pill(assigns.connection)}
             <Spacer size={24} />
             {content}
@@ -95,27 +93,35 @@ defmodule Bnana.PhoenixScreen do
   end
 
   defp content(%{connection: %{status: :connected}}) do
-    items = [
-      RemoteUI.menu_button(
-        "Analytics",
-        "Stats, daily movement and visitor devices.",
-        :open_analytics
-      ),
-      ~MOB(<Spacer size={12} />),
-      RemoteUI.menu_button("Bin", "Read and tend to pastes from the road.", :open_bin),
-      ~MOB(<Spacer size={12} />),
-      RemoteUI.menu_button("Notes", "Browse workspaces and keep notes close.", :open_notes),
-      ~MOB(<Spacer size={12} />),
-      RemoteUI.menu_button("Comments", "Review conversations across the blog.", :open_comments),
-      ~MOB(<Spacer size={12} />),
-      RemoteUI.menu_button("Contact", "Read messages sent through the site.", :open_contact),
-      ~MOB(<Spacer size={20} />),
-      disconnect_button()
+    tools = [
+      RemoteUI.menu_row("Analytics", "chart.bar.fill", 0xFF007AFF, :open_analytics),
+      RemoteUI.menu_row("Bin", "doc.on.clipboard.fill", 0xFF8E8E93, :open_bin),
+      RemoteUI.menu_row("Notes", "note.text", 0xFFFF9500, :open_notes)
     ]
 
-    ~MOB(<Column fill_width={true}>
-  {items}
-</Column>)
+    inbox = [
+      RemoteUI.menu_row(
+        "Comments",
+        "bubble.left.and.bubble.right.fill",
+        0xFF34C759,
+        :open_comments
+      ),
+      RemoteUI.menu_row("Contact Messages", "envelope.fill", 0xFF5856D6, :open_contact)
+    ]
+
+    ~MOB"""
+    <Column fill_width={true}>
+      {RemoteUI.eyebrow("Site tools")}
+      <Spacer size={8} />
+      {RemoteUI.group(tools, 58)}
+      <Spacer size={28} />
+      {RemoteUI.eyebrow("Inbox")}
+      <Spacer size={8} />
+      {RemoteUI.group(inbox, 58)}
+      <Spacer size={32} />
+      {disconnect_button()}
+    </Column>
+    """
   end
 
   defp content(%{connection: %{status: :error, configured?: true}}) do
@@ -174,14 +180,7 @@ defmodule Bnana.PhoenixScreen do
     tap = {self(), :connect}
 
     ~MOB"""
-    <Box
-      background={:surface}
-      border_color={:border}
-      border_width={1}
-      corner_radius={:radius_lg}
-      padding={:space_lg}
-      fill_width={true}
-    >
+    <Box background={:surface} corner_radius={:radius_lg} padding={:space_lg} fill_width={true}>
       <Column fill_width={true}>
         <Text text="Connect this device" text_size={:lg} text_color={:on_surface} font={font} />
         <Text

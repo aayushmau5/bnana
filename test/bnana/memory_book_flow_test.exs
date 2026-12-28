@@ -74,7 +74,7 @@ defmodule Bnana.MemoryBookFlowTest do
     view = mount_screen(MemoryBookScreen)
 
     assert [_date] = find_all(view, :text, text: "04")
-    assert [_first, _second] = find_all(view, :text, text: "VIEW →")
+    assert [_first, _second] = find_all(view, :icon, name: "chevron.right")
 
     view = render_info(view, {:tap, {:view_memory, first.id}})
     assert navigated_to(view) == MemoryScreen

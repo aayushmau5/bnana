@@ -44,7 +44,7 @@ defmodule Bnana.BlogsFlowTest do
   test "dashboard creates a draft and opens its editor" do
     view = mount_screen(BlogsScreen)
     assert_renderable(view)
-    assert text(view) =~ "No wandering thoughts yet"
+    assert text(view) =~ "No drafts yet"
 
     view = render_info(view, {:tap, :create_draft})
 

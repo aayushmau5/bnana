@@ -138,7 +138,7 @@ pub fn build(b: *std.Build) void {
         var swift_entries = mob_ios.iterate();
         while (swift_entries.next(glob_io) catch @panic("mob ios dir iterate failed")) |entry| {
             if (entry.kind == .file and std.mem.endsWith(u8, entry.name, ".swift")) {
-                swift_run.addFileArg(.{ .cwd_relative = b.fmt("{s}/ios/{s}", .{ mob_dir, entry.name }) });
+                swift_run.addFileArg(@import("bnana_swift.zig").source(b, mob_dir, project_ios_dir, entry.name));
             } else if (entry.kind == .file and std.mem.endsWith(u8, entry.name, ".h")) {
                 // MOB-407: swiftc reads mob's headers through the bridging
                 // header, which no addFileArg tracks; a header change must

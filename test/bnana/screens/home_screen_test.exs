@@ -8,38 +8,25 @@ defmodule Bnana.HomeScreenTest do
     assert_renderable(view)
   end
 
-  test "shows the local product destinations" do
+  test "every destination has a full-width tap target" do
     view = mount_screen(HomeScreen)
 
-    assert text(view) =~ "Blogs"
-    assert text(view) =~ "Memory book"
-    assert text(view) =~ "Saved links"
-    assert find(view, :button, text: "open the book  →")
-    assert find(view, :button, text: "wander in  →")
-    assert find(view, :button, text: "follow the trail  →")
-    refute find(view, :button, text: "Eva")
+    for tag <- [:open_blogs, :open_memory_book, :open_saved_links, :open_last_time, :open_phoenix] do
+      assert find(view, :box, on_tap: {self(), tag}, fill_width: true)
+    end
+
+    assert length(find_all(view, :icon, name: "chevron.right")) == 5
+    assert length(find_all(view, :divider)) == 2
   end
 
-  test "uses a native forest hero with a bottom fade" do
+  test "the forest thumbnail stays inside a flexible row" do
     view = mount_screen(HomeScreen)
-    image = find(view, :image, id: "home-hero-image", content_mode: "fill")
-
+    image = find(view, :image, content_mode: "fill")
     assert String.ends_with?(image.props.src, "/priv/images/app-icon-forest.png")
-    refute find(view, :web_view)
+    assert image.props.width == image.props.height
+    assert find(view, :scroll, id: "home_scroll")
 
-    assert view
-           |> find_all(:box)
-           |> Enum.count(&(&1.props[:height] == 2 and is_integer(&1.props[:background]))) == 36
-  end
-
-  test "the banner and every fade strip follow the available width" do
-    view = mount_screen(HomeScreen)
-    banner = find(view, :box, height: 252)
-    image = find(view, :image, id: "home-hero-image")
-    strips = find_all(view, :box, height: 2)
-
-    for node <- [banner, image | strips] do
-      assert node.props.fill_width
+    for node <- find_all(view, :column) ++ find_all(view, :row) do
       refute Map.has_key?(node.props, :width)
     end
   end

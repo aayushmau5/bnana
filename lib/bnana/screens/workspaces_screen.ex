@@ -6,7 +6,6 @@ defmodule Bnana.WorkspacesScreen do
   alias Bnana.{PhoenixClient, RemoteUI}
 
   @display_font :default
-  @ui_font :mono
 
   def mount(_params, _session, socket) do
     PhoenixClient.subscribe()
@@ -22,9 +21,7 @@ defmodule Bnana.WorkspacesScreen do
       {RemoteUI.header("Notes")}
       <Box background={:background} fill_width={true} fill_height={true} align="top">
         <Scroll id="workspaces_scroll" background={:background}>
-          <Column padding={:space_lg} fill_width={true}>
-            {RemoteUI.intro("Choose a corner.", "Workspaces live in Phoenix; the app keeps the view quiet and native.")}
-            <Spacer size={22} />
+          <Column padding={20} fill_width={true}>
             {content}
             <Spacer size={:space_xl} />
           </Column>
@@ -84,53 +81,14 @@ defmodule Bnana.WorkspacesScreen do
   end
 
   defp workspace_content(%{workspaces: workspaces}) do
-    cards =
-      workspaces
-      |> Enum.map(&workspace_card/1)
-      |> Enum.intersperse(~MOB(<Spacer size={10} />))
+    workspaces
+    |> Enum.map(fn workspace ->
+      visibility = if workspace["is_public"], do: "Public", else: "Private"
 
-    ~MOB(<Column fill_width={true}>
-  {cards}
-</Column>)
-  end
-
-  defp workspace_card(workspace) do
-    title = workspace["title"] || "Untitled workspace"
-    visibility = if workspace["is_public"], do: "PUBLIC", else: "PRIVATE"
-    tap = {self(), {:open_workspace, workspace["id"]}}
-    display_font = @display_font
-    ui_font = @ui_font
-
-    ~MOB"""
-    <Box
-      background={:surface}
-      border_color={:border}
-      border_width={1}
-      corner_radius={:radius_md}
-      padding={:space_lg}
-      fill_width={true}
-      on_tap={tap}
-    >
-      <Row fill_width={true}>
-        <Column weight={1}>
-          <Text
-            text={title}
-            text_size={:xl}
-            font={display_font}
-            font_weight="bold"
-            text_color={:on_surface}
-          />
-          <Text
-            text={visibility}
-            text_size={:xs}
-            font={ui_font}
-            text_color={:secondary}
-            padding_top={:space_xs}
-          />
-        </Column>
-        <Text text="→" text_size={:lg} text_color={:primary} />
-      </Row>
-    </Box>
-    """
+      RemoteUI.row(workspace["title"] || "Untitled workspace", {:open_workspace, workspace["id"]},
+        detail: visibility
+      )
+    end)
+    |> RemoteUI.group()
   end
 end

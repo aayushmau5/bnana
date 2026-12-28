@@ -5,8 +5,7 @@ defmodule Bnana.NotesScreen do
 
   alias Bnana.{PhoenixClient, RemoteUI}
 
-  @display_font :default
-  @ui_font :mono
+  @ui_font :default
 
   def mount(params, _session, socket) do
     PhoenixClient.subscribe()
@@ -27,12 +26,10 @@ defmodule Bnana.NotesScreen do
 
     ~MOB"""
     <Column background={:background} fill_width={true} fill_height={true}>
-      {RemoteUI.header(title)}
+      {RemoteUI.header(title, {"square.and.pencil", "New note", :new_note})}
       <Box background={:background} fill_width={true} fill_height={true} align="top">
         <Scroll id="notes_scroll" background={:background}>
-          <Column padding={:space_lg} fill_width={true}>
-            {new_note_button()}
-            <Spacer size={18} />
+          <Column padding={20} fill_width={true}>
             {content}
             <Spacer size={:space_xl} />
           </Column>
@@ -114,7 +111,7 @@ defmodule Bnana.NotesScreen do
   defp notes_content(%{error: error}) when is_binary(error), do: RemoteUI.error(error)
 
   defp notes_content(%{notes: []}) do
-    font = @display_font
+    font = @ui_font
     ~MOB(<Text
   text="No notes here yet."
   text_size={:lg}
@@ -125,56 +122,48 @@ defmodule Bnana.NotesScreen do
   end
 
   defp notes_content(assigns) do
-    cards =
-      assigns.notes
-      |> Enum.map(&note_card(&1, assigns.pending_delete))
-      |> Enum.intersperse(~MOB(<Spacer size={10} />))
-
-    ~MOB(<Column fill_width={true}>
-  {cards}
-</Column>)
+    RemoteUI.group(Enum.map(assigns.notes, &note_card(&1, assigns.pending_delete)))
   end
 
   defp note_card(note, pending_delete) do
+    id = note["id"]
     text = note["text"] || ""
     timestamp = RemoteUI.short_time(note["updated_at"] || note["inserted_at"])
-    confirmation = if pending_delete == note["id"], do: delete_confirmation(note["id"]), else: []
-    display_font = @display_font
-    ui_font = @ui_font
+    confirmation = if pending_delete == id, do: delete_confirmation(id), else: []
 
     ~MOB"""
-    <Box
-      background={:surface}
-      border_color={:border}
-      border_width={1}
-      corner_radius={:radius_md}
-      padding={:space_md}
+    <Column
       fill_width={true}
+      padding_left={16}
+      padding_right={6}
+      padding_top={12}
+      padding_bottom={12}
     >
-      <Column fill_width={true}>
-        <Text
-          text={text}
-          text_size={:base}
-          font={display_font}
-          text_color={:on_surface}
-          line_height={1.45}
-        />
-        <Text
-          text={timestamp}
-          text_size={:xs}
-          font={ui_font}
-          text_color={:muted}
-          padding_top={:space_xs}
-        />
-        <Spacer size={12} />
-        <Row fill_width={true}>
-          {small_button("Edit", {:edit_note, note["id"]}, :surface_raised, :primary)}
-          <Spacer size={8} />
-          {small_button("Delete", {:delete_note, note["id"]}, :surface, :error)}
-        </Row>
-        {confirmation}
-      </Column>
-    </Box>
+      <Row fill_width={true}>
+        <Column weight={1}>
+          <Box
+            fill_width={true}
+            on_tap={{self(), {:edit_note, id}}}
+            accessibility_label={"Edit note, " <> text}
+            accessibility_role="button"
+          >
+            <Column fill_width={true}>
+              <Text
+                text={text}
+                text_size={17}
+                font={:reading}
+                text_color={:on_surface}
+                line_height={1.35}
+              />
+              <Text text={timestamp} text_size={14} text_color={:muted} padding_top={4} />
+            </Column>
+          </Box>
+        </Column>
+        {RemoteUI.icon_button("pencil", "Edit note", {:edit_note, id})}
+        {RemoteUI.icon_button("trash", "Delete note", {:delete_note, id}, :error)}
+      </Row>
+      {confirmation}
+    </Column>
     """
   end
 
@@ -193,18 +182,6 @@ defmodule Bnana.NotesScreen do
       </Row>
     </Column>
     """
-  end
-
-  defp new_note_button do
-    tap = {self(), :new_note}
-    font = @ui_font
-    ~MOB(<Button
-  text="+  New note"
-  font={font}
-  background={:primary}
-  text_color={:on_primary}
-  on_tap={tap}
-/>)
   end
 
   defp small_button(label, tag, background, color) do
