@@ -132,6 +132,7 @@ static BOOL bnana_store_capture_url(NSURL* incomingURL) {
     // factory in place by the time the BEAM mounts its first screen.
     mob_register_plugins();
     [BnanaMoreMenu registerView];
+    [BnanaLogDate registerView];
     [BnanaPhotoInput registerView];
 
     mob_init_ui();

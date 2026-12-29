@@ -8,6 +8,7 @@ config :mob_dev,
     "ios/BnanaWidgetReloader.swift",
     "ios/BnanaNavigation.swift",
     "ios/BnanaMoreMenu.swift",
+    "ios/BnanaLogDate.swift",
     "ios/Photos/PhotoEncoder.swift",
     "ios/Photos/PhotoInput.swift"
   ]

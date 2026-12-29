@@ -7,7 +7,8 @@ defmodule Bnana.LastTime do
 
   def list do
     query!("""
-    SELECT i.id, i.name, i.interval_days, i.pinned, MAX(e.occurred_on) AS last_on
+    SELECT i.id, i.name, i.interval_days, i.pinned, MAX(e.occurred_on) AS last_on,
+           COUNT(e.item_id) AS log_count
     FROM last_time_items i LEFT JOIN last_time_events e ON e.item_id = i.id
     GROUP BY i.id ORDER BY i.pinned DESC, i.id
     """)

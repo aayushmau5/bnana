@@ -14,8 +14,6 @@ defmodule Bnana.LastTimeScreen do
      |> Mob.Socket.assign(:editor, nil)
      |> Mob.Socket.assign(:selected, nil)
      |> Mob.Socket.assign(:history, [])
-     |> Mob.Socket.assign(:date, Date.to_iso8601(LastTime.today()))
-     |> Mob.Socket.assign(:pending_delete, nil)
      |> Mob.Socket.assign(:error, nil)}
   end
 
@@ -59,9 +57,6 @@ defmodule Bnana.LastTimeScreen do
     {:noreply, Mob.Socket.assign(socket, :editor, Map.put(editor, field, value))}
   end
 
-  def handle_info({:change, :date, value}, socket),
-    do: {:noreply, Mob.Socket.assign(socket, :date, value)}
-
   def handle_info({:tap, :save}, socket) do
     editor = socket.assigns.editor
 
@@ -82,9 +77,13 @@ defmodule Bnana.LastTimeScreen do
 
     {:noreply,
      socket
-     |> Mob.Socket.assign(:selected, selected)
-     |> Mob.Socket.assign(:pending_delete, nil)
+     |> Mob.Socket.assign(selected: selected, history: [])
      |> refresh()}
+  end
+
+  def handle_info({:tap, {:toggle_history, id}}, %{assigns: %{selected: id}} = socket) do
+    logs = if socket.assigns.history == [], do: LastTime.history(id), else: []
+    {:noreply, Mob.Socket.assign(socket, :history, logs)}
   end
 
   def handle_info({:tap, {:log, id}}, socket), do: log(socket, id, LastTime.today())
@@ -92,20 +91,38 @@ defmodule Bnana.LastTimeScreen do
   def handle_info({:tap, {:yesterday, id}}, socket),
     do: log(socket, id, Date.add(LastTime.today(), -1))
 
-  def handle_info({:tap, {:backdate, id}}, socket), do: log(socket, id, socket.assigns.date)
+  def handle_info({:log_date, id, day}, %{assigns: %{selected: id, editor: nil}} = socket)
+      when is_integer(id) and is_binary(day),
+      do: log(socket, id, day)
+
   def handle_info({:tap, {:pin, id}}, socket), do: result(socket, LastTime.pin(id))
 
   def handle_info({:tap, {:remove_event, id}}, socket),
     do: result(socket, LastTime.undo(id))
 
-  def handle_info({:tap, {:delete, id}}, socket),
-    do: {:noreply, Mob.Socket.assign(socket, :pending_delete, id)}
+  def handle_info({:tap, :delete}, %{assigns: %{editor: %{id: id}}} = socket)
+      when is_integer(id) do
+    {:noreply,
+     Mob.Alert.alert(socket,
+       title: "Delete counter?",
+       message: "All logs for this counter will also be deleted.",
+       buttons: [
+         [label: "Cancel", style: :cancel],
+         [label: "Delete", style: :destructive, action: :delete_counter]
+       ]
+     )}
+  end
 
-  def handle_info({:tap, :cancel_delete}, socket),
-    do: {:noreply, Mob.Socket.assign(socket, :pending_delete, nil)}
+  def handle_info({:alert, :delete_counter}, %{assigns: %{editor: %{id: id}}} = socket)
+      when is_integer(id) do
+    case LastTime.delete(id) do
+      {:ok, _} ->
+        {:noreply,
+         socket |> Mob.Socket.assign(editor: nil, selected: nil, history: []) |> refresh()}
 
-  def handle_info({:tap, {:confirm_delete, id}}, socket) do
-    result(socket, LastTime.delete(id))
+      {:error, message} ->
+        {:noreply, Mob.Socket.assign(socket, :error, message)}
+    end
   end
 
   def handle_info({:last_time_tick, token}, %{assigns: %{refresh_token: token}} = socket) do
@@ -120,7 +137,7 @@ defmodule Bnana.LastTimeScreen do
 
   defp log(socket, id, date) do
     case LastTime.log(id, date) do
-      {:ok, _event_id} -> {:noreply, refresh(socket)}
+      {:ok, _event_id} -> {:noreply, socket |> refresh() |> Mob.Alert.toast("Logged")}
       {:error, message} -> {:noreply, Mob.Socket.assign(socket, :error, message)}
     end
   end
@@ -136,7 +153,8 @@ defmodule Bnana.LastTimeScreen do
   end
 
   defp refresh(socket) do
-    history = if socket.assigns.selected, do: LastTime.history(socket.assigns.selected), else: []
+    history =
+      if socket.assigns.history == [], do: [], else: LastTime.history(socket.assigns.selected)
 
     socket
     |> Mob.Socket.assign(:items, LastTime.list())
@@ -150,52 +168,97 @@ defmodule Bnana.LastTimeScreen do
     title = if editor.id, do: "Edit counter", else: "New counter"
 
     ~MOB"""
-    <Sheet id="counter" detents={[:medium, :large]} on_dismiss={{self(), :counter}}>
-      <Scroll background={:background}>
-        <Column padding={20} fill_width={true}>
-          <Text text={title} text_size={22} font_weight="bold" text_color={:on_surface} />
-          <Spacer size={16} />
-          {error}
-          {editor(editor)}
-        </Column>
-      </Scroll>
+    <Sheet id="counter" detents={[:large]} background={:background} on_dismiss={{self(), :counter}}>
+      <Column fill_width={true} fill_height={true}>
+        <Row fill_width={true} padding={16} gap={8}>
+          <Button
+            text="Cancel"
+            background={:surface}
+            text_color={:on_surface}
+            fill_width={false}
+            padding={12}
+            corner_radius={:radius_pill}
+            on_tap={{self(), :back}}
+          />
+          <Text text={title} weight={1} text_align="center" text_size={17} font_weight="semibold" />
+          <Button
+            text="Save"
+            fill_width={false}
+            padding={12}
+            corner_radius={:radius_pill}
+            font_weight="semibold"
+            on_tap={{self(), :save}}
+          />
+        </Row>
+        <Scroll background={:background}>
+          <Column padding={20} fill_width={true}>
+            {RemoteUI.group([name_field(editor.name), interval_field(editor.rhythm)])}
+            <Text
+              text="Leave the interval blank to turn off overdue highlighting."
+              text_color={:muted}
+              text_size={13}
+              padding={12}
+            />
+            {error}
+            <Spacer size={20} />
+            <Button
+              :if={editor.id}
+              text="Delete counter"
+              text_color={:error}
+              background={:surface}
+              on_tap={{self(), :delete}}
+            />
+          </Column>
+        </Scroll>
+      </Column>
     </Sheet>
     """
   end
 
-  defp editor(editor) do
-    name_change = {self(), :name}
-    rhythm_change = {self(), :rhythm}
-
+  defp name_field(name) do
     ~MOB"""
-    <Column fill_width={true}>
-      {RemoteUI.eyebrow("What did you do?")}
-      <Spacer size={8} />
+    <Row fill_width={true} padding_left={16} padding_right={8} gap={12}>
+      <Text text="Name" text_size={17} />
       <TextField
         id="last_time_name"
+        weight={1}
+        text_align="right"
         placeholder="Watered plants"
-        value={editor.name}
-        on_change={name_change}
+        background={:surface}
+        border_color={:surface}
+        padding={12}
+        value={name}
+        accessibility_label="Counter name"
+        on_change={{self(), :name}}
       />
-      <Spacer size={20} />
-      {RemoteUI.eyebrow("Roughly every … days (optional)")}
-      <Spacer size={8} />
+    </Row>
+    """
+  end
+
+  defp interval_field(rhythm) do
+    ~MOB"""
+    <Row fill_width={true} padding_left={16} padding_right={16} gap={8}>
+      <Text text="Interval" text_size={17} />
       <TextField
         id="last_time_rhythm"
-        placeholder="e.g. 7 — or leave blank"
-        value={editor.rhythm}
-        on_change={rhythm_change}
+        weight={1}
+        text_align="right"
+        placeholder="Optional"
+        background={:surface}
+        border_color={:surface}
+        padding={12}
+        value={rhythm}
+        keyboard="number"
+        accessibility_label="Interval in days"
+        on_change={{self(), :rhythm}}
       />
       <Text
-        text="Set an optional interval to highlight overdue counters."
+        :if={rhythm != ""}
+        text={if rhythm == "1", do: "day", else: "days"}
         text_color={:muted}
-        text_size={:sm}
-        padding_top={:space_sm}
+        text_size={17}
       />
-      <Spacer size={20} />
-      {button("Save", :save, true)}
-      {button("Cancel", :back)}
-    </Column>
+    </Row>
     """
   end
 
@@ -273,51 +336,73 @@ defmodule Bnana.LastTimeScreen do
 
   defp details(item, assigns) do
     id = item["id"]
-    date_change = {self(), :date}
 
-    history =
-      Enum.map(assigns.history, fn event ->
-        ~MOB"""
-        <Row fill_width={true}>
-          <Text text={event["occurred_on"]} text_size={:sm} text_color={:muted} />
-          <Spacer />
-          {button("Remove log", {:remove_event, event["id"]})}
-        </Row>
-        """
-      end)
+    ~MOB"""
+    <Column fill_width={true} gap={12}>
+      <Column background={:surface_raised} fill_width={true} corner_radius={:radius_md}>
+        <Button
+          text="Log yesterday"
+          text_color={:primary}
+          background={:surface_raised}
+          padding={12}
+          on_tap={{self(), {:yesterday, id}}}
+        />
+        <Divider color={:border} thickness={0.5} />
+        {Mob.UI.native_view(Bnana.LogDate, id: :last_time_date, counter_id: id)}
+      </Column>
+      <Column background={:surface_raised} fill_width={true} corner_radius={:radius_md}>
+        {history(item, assigns.history)}
+        <Divider color={:border} thickness={0.5} />
+        {RemoteUI.row("Edit counter", {:edit, id})}
+      </Column>
+    </Column>
+    """
+  end
 
-    confirmation =
-      if assigns.pending_delete == id do
-        ~MOB"""
-        <Column fill_width={true}>
-          <Text text="Delete this counter and all its history?" text_color={:error} text_size={:sm} />
-          {button("Delete counter & history", {:confirm_delete, id})}
-          {button("Keep it", :cancel_delete)}
-        </Column>
-        """
-      else
-        []
-      end
+  defp history(%{"log_count" => 0}, _logs) do
+    ~MOB"""
+    <Text text="No logs yet" text_color={:muted} text_size={16} padding={16} />
+    """
+  end
+
+  defp history(item, logs) do
+    count = item["log_count"]
+    label = if count == 1, do: "1 log", else: "#{count} logs"
 
     ~MOB"""
     <Column fill_width={true}>
-      <Spacer size={16} />
-      {RemoteUI.eyebrow("Remembered afterward?")}
-      {button("Did it yesterday", {:yesterday, id})}
-      <Text text="Or choose a date (YYYY-MM-DD)" text_size={:sm} text_color={:muted} />
-      <TextField
-        id="last_time_date"
-        value={assigns.date}
-        placeholder="YYYY-MM-DD"
-        on_change={date_change}
-      />
-      {button("Log this date", {:backdate, id})}
-      <Spacer size={12} />
-      {RemoteUI.eyebrow("History")}
-      {history}
-      {button("Edit name & rhythm", {:edit, id})}
-      {button("Delete counter…", {:delete, id})}
-      {confirmation}
+      <Box
+        fill_width={true}
+        padding={16}
+        on_tap={{self(), {:toggle_history, item["id"]}}}
+        accessibility_role="button"
+        accessibility_label={"History, #{label}"}
+      >
+        <Row fill_width={true} gap={8}>
+          <Text text="History" text_size={17} weight={1} />
+          <Text text={label} text_size={15} text_color={:muted} />
+          <Icon
+            name={if logs == [], do: "chevron.down", else: "chevron.up"}
+            text_size={13}
+            text_color={:muted}
+          />
+        </Row>
+      </Box>
+      {Enum.map(logs, &log_row/1)}
+    </Column>
+    """
+  end
+
+  defp log_row(event) do
+    date = event["occurred_on"] |> Date.from_iso8601!() |> Calendar.strftime("%b %-d, %Y")
+
+    ~MOB"""
+    <Column fill_width={true} padding_left={16}>
+      <Divider color={:border} thickness={0.5} />
+      <Row fill_width={true}>
+        <Text text={date} text_size={16} weight={1} />
+        {RemoteUI.icon_button("minus.circle", "Remove log for #{date}", {:remove_event, event["id"]}, :error)}
+      </Row>
     </Column>
     """
   end
