@@ -3,6 +3,7 @@ defmodule Bnana.MobFeaturesTest do
 
   alias Bnana.{
     AnalyticsScreen,
+    BinDetailScreen,
     BinScreen,
     CommentsScreen,
     ContactMessagesScreen,
@@ -133,6 +134,27 @@ defmodule Bnana.MobFeaturesTest do
     refute find(Bnana.LastTimeScreen.render(socket.assigns), :sheet)
   end
 
+  test "Bin shares directly and keeps Copy, Edit and Delete in a bottom sheet" do
+    record = %{"id" => 4, "content" => "Plain text\nSecond line"}
+    view = mount_screen(BinDetailScreen, %{record: record})
+    assert find(view, :button, text: "Share", on_tap: {self(), :share})
+    refute find(view, :sheet)
+
+    opened = render_info(view, {:tap, :paste_actions})
+    assert_renderable(opened)
+    assert alerts(opened) == []
+    sheet = find(opened, :sheet, id: "actions", detents: [%{type: :content}])
+    refute find(sheet, :button, text: "Share")
+    assert find(sheet, :button, text: "Copy", on_tap: {self(), :copy})
+    assert find(sheet, :button, text: "Edit", on_tap: {self(), :edit})
+    assert find(sheet, :button, text: "Delete", on_tap: {self(), :delete})
+
+    refute find(render_info(opened, {:dismiss, :actions}), :sheet)
+    editing = render_info(opened, {:tap, :edit})
+    assert navigated_to(editing) == RemoteEditorScreen
+    assert assigns(editing).paste_sheet == nil
+  end
+
   test "wide Bin and Contact open beside the list, compact windows push a screen" do
     for {screen, key, tag, detail, label} <- [
           {BinScreen, :pastes, :open_bin, Bnana.BinDetailScreen, "Paste actions"},
@@ -151,10 +173,13 @@ defmodule Bnana.MobFeaturesTest do
       assert find(tree, :button, text: label)
 
       if key == :pastes do
+        assert find(tree, :button, text: "Share", on_tap: {self(), :share})
         {:noreply, wide} = screen.handle_info({:tap, :paste_actions}, wide)
-        assert [%{kind: :action_sheet, title: "Paste actions"}] = Mob.Alert.__open__(wide)
-        {:noreply, wide} = screen.handle_info({:alert, :delete}, wide)
+        assert find(screen.render(wide.assigns), :sheet, id: "actions")
+        {:noreply, wide} = screen.handle_info({:tap, :delete}, wide)
         assert text(screen.render(wide.assigns)) =~ "Delete this paste?"
+        {:noreply, wide} = screen.handle_info({:tap, :cancel_delete}, wide)
+        refute find(screen.render(wide.assigns), :sheet)
       end
     end
   end

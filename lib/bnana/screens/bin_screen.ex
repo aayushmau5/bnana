@@ -52,7 +52,8 @@ defmodule Bnana.BinScreen do
 
       paste ->
         if Bnana.Panes.wide?(socket.assigns) do
-          {:noreply, Bnana.Panes.select(socket, :record, paste)}
+          {:noreply,
+           socket |> Bnana.Panes.select(:record, paste) |> Mob.Socket.assign(:paste_sheet, nil)}
         else
           {:noreply, Mob.Socket.push_screen(socket, Bnana.BinDetailScreen, %{record: paste})}
         end

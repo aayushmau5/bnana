@@ -24,7 +24,7 @@ defmodule Bnana.UIAuditTest do
     assert json =~ "sans-serif"
 
     for {tree, face} <- [
-          {Bnana.BinDetailScreen.render(%{record: %{"content" => "code"}, confirm_delete: false}),
+          {Bnana.BinDetailScreen.render(%{record: %{"content" => "code"}, paste_sheet: nil}),
            "FiraCode-Regular"},
           {Bnana.ContactMessageScreen.render(%{record: %{"message" => "hello"}}), "IBMPlexSans"}
         ] do
@@ -64,7 +64,7 @@ defmodule Bnana.UIAuditTest do
          error: nil
        }},
       {Bnana.BinScreen, %{pastes: [], error: nil}},
-      {Bnana.BinDetailScreen, %{record: %{}, confirm_delete: false}},
+      {Bnana.BinDetailScreen, %{record: %{}, paste_sheet: nil}},
       {Bnana.WorkspacesScreen, %{workspaces: [], error: nil}},
       {Bnana.NotesScreen, %{workspace: %{}, notes: [], pending_delete: nil, error: nil}},
       {Bnana.NotesScreen,

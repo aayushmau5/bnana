@@ -57,7 +57,12 @@ defmodule Bnana.BlogsFlowTest do
     {:ok, written_draft} = Blogs.create_draft(%{title: "Keep moving", body: "Until deleted."})
 
     view = mount_screen(BlogsScreen)
-    view = view |> render_info({:tap, {:actions, empty_draft.id}}) |> answer_alert("Delete")
+
+    view =
+      view
+      |> render_info({:tap, {:actions, empty_draft.id}})
+      |> render_info({:tap, {:delete_draft, empty_draft.id}})
+
     assert assigns(view).pending_delete == empty_draft.id
     assert text(view) =~ "Delete this draft?"
     view = render_info(view, {:tap, {:confirm_delete, empty_draft.id}})
@@ -66,23 +71,38 @@ defmodule Bnana.BlogsFlowTest do
 
     view
     |> render_info({:tap, {:actions, written_draft.id}})
-    |> answer_alert("Delete")
+    |> render_info({:tap, {:delete_draft, written_draft.id}})
     |> render_info({:tap, {:confirm_delete, written_draft.id}})
 
     assert Blogs.list_drafts() == []
   end
 
-  test "dashboard offers to save each draft to Bin" do
+  test "the ellipsis opens a content-sized bottom sheet for the selected draft" do
     {:ok, draft} = Blogs.create_draft(%{title: "Keep moving", body: "A copy worth keeping."})
+    {:ok, other} = Blogs.create_draft()
 
     view = mount_screen(BlogsScreen)
 
-    assert_renderable(view)
+    assert find(view, :box, on_tap: {self(), {:actions, draft.id}})
     view = render_info(view, {:tap, {:actions, draft.id}})
     assert_renderable(view)
-    assert [%{kind: :action_sheet, buttons: buttons}] = alerts(view)
-    assert Enum.map(buttons, & &1.label) == ["Save to bin", "Share Markdown", "Delete", "Cancel"]
-    assert assigns(answer_alert(view, "Cancel")).action_id == nil
+    assert alerts(view) == []
+    assert find(view, :sheet, id: "actions", detents: [%{type: :content}])
+    assert find(view, :button, text: "Save to bin", on_tap: {self(), {:save_to_bin, draft.id}})
+    assert find(view, :button, text: "Share Markdown", on_tap: {self(), {:share_draft, draft.id}})
+    assert find(view, :button, text: "Delete", on_tap: {self(), {:delete_draft, draft.id}})
+
+    view = render_info(view, {:dismiss, :actions})
+    refute find(view, :sheet)
+    assert assigns(view).action_id == nil
+
+    view =
+      view
+      |> render_info({:tap, {:actions, other.id}})
+      |> render_info({:tap, {:delete_draft, draft.id}})
+
+    assert assigns(view).pending_delete == nil
+    assert find(view, :button, text: "Delete", on_tap: {self(), {:delete_draft, other.id}})
   end
 
   test "Markdown sharing includes title and original formatting", %{cache: cache} do
