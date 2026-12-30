@@ -119,7 +119,11 @@ defmodule Bnana.BlogsFlowTest do
     params = %{draft_id: draft.id, parent: parent}
     :ok = GenServer.call(router, {:navigate, {:push, BlogEditorScreen, params}})
 
-    send(router, {:webview, :message, %{"event" => "change", "title" => "Before the timer"}})
+    send(
+      router,
+      {:blog_editor, "change", %{"draft_id" => draft.id, "title" => "Before the timer"}}
+    )
+
     send(router, {:mob, :back})
 
     assert Mob.Screen.get_screen_pid(router) == parent
@@ -133,30 +137,59 @@ defmodule Bnana.BlogsFlowTest do
     view = mount_screen(BlogEditorScreen, %{draft_id: draft.id})
 
     assert_renderable(view)
-    assert find(view, :web_view)
+    refute find(view, :web_view)
+    assert find(view, :native_view, module: Bnana.BlogEditor)
+    if Mob.ComponentRegistry.table() == :undefined, do: start_supervised!(Mob.ComponentRegistry)
+    {expanded, _} = Mob.Component.expand(tree(view), self(), :no_render)
+    assert find(expanded, :native_view, module: "Bnana_BlogEditor", draft_id: draft.id, weight: 1)
+    {:ok, pid} = Mob.ComponentRegistry.lookup(self(), :blog_editor, Bnana.BlogEditor)
 
-    view =
-      render_info(view, {
-        :webview,
-        :message,
-        %{
-          "event" => "change",
-          "title" => "Fragments from the road",
-          "body" => "Written between places.",
-          "cursor" => 9,
-          "mode" => "preview"
-        }
-      })
+    payload = %{
+      draft_id: draft.id,
+      title: "Fragments from the road",
+      body: "Written between places.",
+      cursor: 9,
+      mode: "edit"
+    }
 
+    send(pid, {:component_event, "change", Jason.encode!(payload)})
+    assert_receive {:blog_editor, "change", _} = event
+    Mob.ComponentRegistry.reconcile(self(), MapSet.new())
+    view = render_info(view, event)
+    assert assigns(view).save_state == "saving"
+
+    assert assigns(view).dirty
+    old_token = assigns(view).save_token
+    state = %{"draft_id" => draft.id, "mode" => "preview", "cursor" => 9}
+    view = render_info(view, {:blog_editor, "view_state", state})
+    view = render_info(view, {:persist_draft, old_token})
     assert assigns(view).dirty
     token = assigns(view).save_token
     view = render_info(view, {:persist_draft, token})
 
     refute assigns(view).dirty
+    assert assigns(view).save_state == "saved"
     saved = Blogs.get_draft!(draft.id)
     assert saved.title == "Fragments from the road"
     assert saved.body == "Written between places."
     assert saved.cursor_position == 9
     assert saved.editor_mode == "preview"
+
+    reopened = mount_screen(BlogEditorScreen, %{draft_id: draft.id})
+    assert %{props: %{editor: editor}} = find(reopened, :native_view)
+    assert editor.markdown == saved.body
+    assert editor.editor_mode == "preview"
+    assert editor.cursor == 9
+  end
+
+  test "native back flushes the final snapshot and ignores a different draft" do
+    {:ok, draft} = Blogs.create_draft()
+    view = mount_screen(BlogEditorScreen, %{draft_id: draft.id})
+    snapshot = %{"draft_id" => draft.id, "body" => "🚆 train", "cursor" => 2}
+    stale = %{snapshot | "draft_id" => draft.id + 1}
+    view = render_info(view, {:blog_editor, "change", stale})
+    refute assigns(view).dirty
+    render_info(view, {:blog_editor, "back", snapshot})
+    assert %{body: "🚆 train", cursor_position: 2} = Blogs.get_draft!(draft.id)
   end
 end

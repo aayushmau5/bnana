@@ -133,6 +133,7 @@ static BOOL bnana_store_capture_url(NSURL* incomingURL) {
     mob_register_plugins();
     [BnanaMoreMenu registerView];
     [BnanaLogDate registerView];
+    [BnanaBlogEditor registerView];
     [BnanaPhotoInput registerView];
 
     mob_init_ui();

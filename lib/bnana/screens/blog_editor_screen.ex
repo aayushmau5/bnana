@@ -1,5 +1,5 @@
 defmodule Bnana.BlogEditorScreen do
-  @moduledoc "Persistent Markdown editor backed by the bundled local editor page."
+  @moduledoc "Native Markdown editor with local draft persistence and read-only HTML preview."
   use Mob.Screen
 
   alias Bnana.Blogs
@@ -21,34 +21,49 @@ defmodule Bnana.BlogEditorScreen do
      |> Mob.Socket.assign(:dirty, false)
      |> Mob.Socket.assign(:save_token, nil)
      |> Mob.Socket.assign(:save_timer, nil)
-     |> Mob.Socket.assign(:web_ready, false)}
+     |> Mob.Socket.assign(:save_state, "saved")}
   end
 
-  def render(_assigns) do
-    url = editor_url()
+  def render(%{draft: draft, save_state: save_state}) do
+    editor = %{
+      draft_id: draft.id,
+      draft_title: draft.title || "",
+      markdown: draft.body || "",
+      cursor: draft.cursor_position,
+      editor_mode: draft.editor_mode,
+      save_state: save_state,
+      preview_path: Bnana.App.priv_path("webviews/blog_editor/index.html")
+    }
 
     ~MOB"""
     <Column background={:background} fill_width={true} fill_height={true}>
-      <WebView url={url} weight={1} show_url={false} />
+      {Mob.UI.native_view(Bnana.BlogEditor, id: :blog_editor, editor: editor)}
     </Column>
     """
   end
 
-  def handle_info({:tap, :back}, socket) do
-    {:noreply, close_editor(socket)}
-  end
+  def handle_info({:tap, :back}, socket), do: {:noreply, close_editor(socket)}
 
-  def handle_info({:webview, :message, json}, socket) when is_binary(json) do
-    case :json.decode(json) do
-      message when is_map(message) -> handle_editor_message(message, socket)
-      _ -> {:noreply, socket}
-    end
-  rescue
-    _ -> {:noreply, socket}
-  end
+  def handle_info({:blog_editor, event, %{"draft_id" => id} = message}, socket)
+      when id == socket.assigns.draft.id and event in ["change", "view_state", "back"] do
+    draft = socket.assigns.draft
 
-  def handle_info({:webview, :message, message}, socket) when is_map(message) do
-    handle_editor_message(message, socket)
+    updated = %{
+      draft
+      | title: binary_value(message["title"], draft.title),
+        body: binary_value(message["body"], draft.body),
+        cursor_position: integer_value(message["cursor"], draft.cursor_position),
+        editor_mode: editor_mode(message["mode"], draft.editor_mode)
+    }
+
+    socket =
+      if updated == draft do
+        socket
+      else
+        socket |> Mob.Socket.assign(:draft, updated) |> schedule_save()
+      end
+
+    {:noreply, if(event == "back", do: close_editor(socket), else: socket)}
   end
 
   def handle_info({:persist_draft, token}, %{assigns: %{save_token: token}} = socket) do
@@ -69,49 +84,6 @@ defmodule Bnana.BlogEditorScreen do
 
   def handle_info(_message, socket), do: {:noreply, socket}
 
-  defp handle_editor_message(%{"event" => "ready"}, socket) do
-    socket = Mob.Socket.assign(socket, :web_ready, true)
-    {:noreply, send_initial_draft(socket)}
-  end
-
-  defp handle_editor_message(%{"event" => "change"} = message, socket) do
-    draft = socket.assigns.draft
-
-    updated = %{
-      draft
-      | title: binary_value(message["title"], draft.title),
-        body: binary_value(message["body"], draft.body),
-        cursor_position: integer_value(message["cursor"], draft.cursor_position),
-        editor_mode: editor_mode(message["mode"], draft.editor_mode)
-    }
-
-    {:noreply,
-     socket
-     |> Mob.Socket.assign(:draft, updated)
-     |> schedule_save()}
-  end
-
-  defp handle_editor_message(%{"event" => "view_state"} = message, socket) do
-    draft = socket.assigns.draft
-
-    updated = %{
-      draft
-      | cursor_position: integer_value(message["cursor"], draft.cursor_position),
-        editor_mode: editor_mode(message["mode"], draft.editor_mode)
-    }
-
-    {:noreply,
-     socket
-     |> Mob.Socket.assign(:draft, updated)
-     |> schedule_save()}
-  end
-
-  defp handle_editor_message(%{"event" => "back"}, socket) do
-    {:noreply, close_editor(socket)}
-  end
-
-  defp handle_editor_message(_message, socket), do: {:noreply, socket}
-
   defp schedule_save(socket) do
     cancel_timer(socket.assigns.save_timer)
     token = make_ref()
@@ -121,7 +93,7 @@ defmodule Bnana.BlogEditorScreen do
     |> Mob.Socket.assign(:dirty, true)
     |> Mob.Socket.assign(:save_token, token)
     |> Mob.Socket.assign(:save_timer, timer)
-    |> send_to_editor(%{"event" => "save_state", "state" => "saving"})
+    |> Mob.Socket.assign(:save_state, "saving")
   end
 
   defp persist_now(%{assigns: %{dirty: false}} = socket), do: socket
@@ -145,33 +117,15 @@ defmodule Bnana.BlogEditorScreen do
         |> Mob.Socket.assign(:dirty, false)
         |> Mob.Socket.assign(:save_token, nil)
         |> Mob.Socket.assign(:save_timer, nil)
-        |> send_to_editor(%{"event" => "save_state", "state" => "saved"})
+        |> Mob.Socket.assign(:save_state, "saved")
 
       {:error, _changeset} ->
         socket
         |> Mob.Socket.assign(:save_token, nil)
         |> Mob.Socket.assign(:save_timer, nil)
-        |> send_to_editor(%{"event" => "save_state", "state" => "error"})
+        |> Mob.Socket.assign(:save_state, "error")
     end
   end
-
-  defp send_initial_draft(socket) do
-    draft = socket.assigns.draft
-
-    send_to_editor(socket, %{
-      "event" => "init",
-      "title" => draft.title,
-      "body" => draft.body,
-      "mode" => draft.editor_mode,
-      "cursor" => draft.cursor_position
-    })
-  end
-
-  defp send_to_editor(%{assigns: %{web_ready: true}} = socket, message) do
-    Mob.WebView.post_message(socket, message)
-  end
-
-  defp send_to_editor(socket, _message), do: socket
 
   def handle_back(socket) do
     socket = persist_now(socket)
@@ -194,10 +148,6 @@ defmodule Bnana.BlogEditorScreen do
       {:pop, socket} -> Mob.Socket.pop_screen(socket)
       {:stay, socket} -> socket
     end
-  end
-
-  defp editor_url do
-    "file://#{Bnana.App.priv_path("webviews/blog_editor/index.html")}"
   end
 
   defp binary_value(value, _fallback) when is_binary(value), do: value

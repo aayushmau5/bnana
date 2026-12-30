@@ -41,7 +41,7 @@ defmodule Bnana.UIAuditTest do
     screens = [
       {Bnana.HomeScreen, %{}},
       {Bnana.BlogsScreen, %{drafts: [], pending_delete: nil}},
-      {Bnana.BlogEditorScreen, %{}},
+      {Bnana.BlogEditorScreen, %{draft: %Bnana.BlogDraft{}, save_state: "saved"}},
       {Bnana.RemoteEditorScreen, %{}},
       {Bnana.MemoryBookScreen, %{memories: []}},
       {Bnana.MemoryScreen, %{memory: nil, confirm_delete: false}},

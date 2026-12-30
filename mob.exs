@@ -9,6 +9,7 @@ config :mob_dev,
     "ios/BnanaNavigation.swift",
     "ios/BnanaMoreMenu.swift",
     "ios/BnanaLogDate.swift",
+    "ios/BnanaBlogEditor.swift",
     "ios/Photos/PhotoEncoder.swift",
     "ios/Photos/PhotoInput.swift"
   ]
