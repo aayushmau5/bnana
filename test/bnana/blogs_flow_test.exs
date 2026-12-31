@@ -192,4 +192,180 @@ defmodule Bnana.BlogsFlowTest do
     render_info(view, {:blog_editor, "back", snapshot})
     assert %{body: "🚆 train", cursor_position: 2} = Blogs.get_draft!(draft.id)
   end
+
+  defmodule TestClient do
+    def subscribe, do: :ok
+
+    def request("blogs", action, data) do
+      ref = make_ref()
+      send(:blogs_test, {:request, ref, action, data})
+      ref
+    end
+  end
+
+  defp connected_sync do
+    Process.register(self(), :blogs_test)
+    sync = start_supervised!({Blogs.Sync, client: TestClient})
+    Blogs.Sync.subscribe()
+    send(sync, {:phoenix_status, %{status: :connected}})
+    assert_receive {:blog_online, true}
+    sync
+  end
+
+  defp remote(body) do
+    %{remote_id: Ecto.UUID.generate(), revision: 1, title: "Shared", body: body}
+  end
+
+  test "only chosen drafts sync, including after offline changes and a restart" do
+    {:ok, _} = Blogs.create_draft(%{body: "Private"})
+    {:ok, draft} = Blogs.create_draft(%{body: "Initial"})
+    view = mount_screen(BlogsScreen) |> render_info({:tap, {:actions, draft.id}})
+    assert find(view, :button, text: "Sync with Phoenix")
+    render_info(view, {:tap, {:sync, draft.id, true}})
+    local = Blogs.get_draft!(draft.id)
+    assert local.sync_enabled
+    assert Blogs.pending?(local)
+    {:ok, edited} = Blogs.save_editor(local, %{local | body: "Offline"})
+    sync = connected_sync()
+    assert_receive {:request, ref, "save", %{body: "Offline", revision: 0, id: id}}
+    assert id == local.remote_id
+    refute_receive {:request, _, _, _}, 20
+
+    # An older acknowledgement must not discard the next sentence.
+    {:ok, _} = Blogs.save_editor(edited, %{edited | body: "Offline and more"})
+    data = %{"id" => id, "revision" => 1, "title" => "", "body" => "Offline"}
+
+    send(
+      sync,
+      {:phoenix_reply, ref, "blogs", "save", {:ok, %{"status" => "ok", "draft" => data}}}
+    )
+
+    assert_receive {:request, ref2, "save", %{body: "Offline and more", revision: 1}}
+    {:ok, _} = Blogs.set_sync(draft.id, false)
+
+    send(
+      sync,
+      {:phoenix_reply, ref2, "blogs", "save",
+       {:ok, %{"status" => "ok", "draft" => %{data | "revision" => 2}}}}
+    )
+
+    send(sync, {:phoenix_event, "blog-changed", %{"id" => id, "revision" => 3}})
+    refute_receive {:request, _, _, _}, 30
+    assert %{body: "Offline and more", sync_enabled: false} = Blogs.get_draft!(draft.id)
+  end
+
+  test "incoming updates refresh the open editor and preserve local mode without echo" do
+    snapshot = remote("Initial")
+    {:ok, draft} = Blogs.import_remote(snapshot)
+    {:ok, _} = Blogs.update_draft(draft, %{editor_mode: "preview", cursor_position: 3})
+    sync = connected_sync()
+    view = mount_screen(BlogEditorScreen, %{draft_id: draft.id})
+    assert_receive {:request, ref, "get", _}
+    data = %{"id" => snapshot.remote_id, "revision" => 2, "title" => "Web", "body" => "Incoming"}
+    send(sync, {:phoenix_event, "blog-changed", %{"id" => snapshot.remote_id, "revision" => 3}})
+    send(sync, {:phoenix_reply, ref, "blogs", "get", {:ok, data}})
+    assert_receive {:blog_updated, _} = event
+    view = render_info(view, event)
+    assert %{body: "Incoming", editor_mode: "preview", cursor_position: 3} = assigns(view).draft
+    assert_receive {:request, ref2, "get", _}
+    send(sync, {:phoenix_reply, ref2, "blogs", "get", {:ok, %{data | "revision" => 3}}})
+    assert_receive {:blog_updated, _}
+    refute_receive {:request, _, _, _}, 20
+  end
+
+  test "non-overlapping offline edits merge on reconnect and queue a revision-checked save" do
+    snapshot = remote("🚆 train station")
+    {:ok, draft} = Blogs.import_remote(snapshot)
+    {:ok, _} = Blogs.save_editor(draft, %{draft | body: "🚗 train station"})
+    sync = connected_sync()
+    assert_receive {:request, ref, "save", %{revision: 1}}
+
+    data = %{
+      "id" => snapshot.remote_id,
+      "revision" => 2,
+      "title" => "Web",
+      "body" => "🚆 train station!"
+    }
+
+    send(
+      sync,
+      {:phoenix_reply, ref, "blogs", "save", {:ok, %{"status" => "conflict", "draft" => data}}}
+    )
+
+    assert_receive {:request, _, "save", %{body: "🚗 train station!", title: "Web", revision: 2}}
+    assert [%{base_body: "🚆 train station!"}] = Blogs.list_drafts()
+  end
+
+  test "overlapping edits keep the open local copy and a separate linked remote" do
+    snapshot = remote("Original")
+    {:ok, draft} = Blogs.import_remote(snapshot)
+    {:ok, _} = Blogs.save_editor(draft, %{draft | body: "Phone"})
+    {:ok, copy} = Blogs.reconcile(%{snapshot | body: "Server", revision: 2}, nil)
+    assert copy.id == draft.id
+    assert copy.conflict_copy and not copy.sync_enabled
+    assert copy.body == "Phone"
+    assert [%{body: "Server", revision: 2}] = Blogs.linked()
+    assert length(Blogs.list_drafts()) == 2
+    assert {:ok, nil} = Blogs.reconcile(snapshot, nil)
+  end
+
+  test "remote edits crossing the editor autosave preserve both changes" do
+    snapshot = remote("paragraph")
+    {:ok, draft} = Blogs.import_remote(snapshot)
+    view = mount_screen(BlogEditorScreen, %{draft_id: draft.id})
+
+    view =
+      render_info(
+        view,
+        {:blog_editor, "change", %{"draft_id" => draft.id, "body" => "paragraph!"}}
+      )
+
+    {:ok, _} = Blogs.reconcile(%{snapshot | revision: 2, body: "New paragraph"}, nil)
+    view = render_info(view, {:blog_updated, draft.id})
+    render_info(view, {:persist_draft, assigns(view).save_token})
+    assert Blogs.get_draft!(draft.id).body == "New paragraph!"
+  end
+
+  test "a failed sync resumes from SQLite, and old replies cannot undo a newer edit" do
+    {:ok, local} = Blogs.create_draft(%{title: "Persistent", body: "Some text"})
+    {:ok, draft} = Blogs.set_sync(local.id, true)
+    sync = connected_sync()
+    assert_receive {:request, ref, "save", %{revision: 0}}
+    send(sync, {:phoenix_status, %{status: :suspended}})
+    assert_receive {:blog_online, false}
+    {:ok, _} = Blogs.save_editor(draft, %{draft | body: "   "})
+    send(sync, {:phoenix_status, %{status: :connected}})
+    assert_receive {:request, _, "save", %{revision: 0, body: "   "}}
+
+    data = %{
+      "id" => draft.remote_id,
+      "revision" => 1,
+      "title" => local.title,
+      "body" => local.body
+    }
+
+    send(
+      sync,
+      {:phoenix_reply, ref, "blogs", "save", {:ok, %{"status" => "ok", "draft" => data}}}
+    )
+
+    :sys.get_state(sync)
+    assert %{revision: 0, body: "   "} = Blogs.get_draft!(draft.id)
+    stop_supervised!(Blogs.Sync)
+    start_supervised!({Blogs.Sync, client: TestClient})
+    send(Blogs.Sync, {:phoenix_status, %{status: :connected}})
+    assert_receive {:request, _, "save", %{revision: 0, body: "   "}}
+  end
+
+  test "import creates a single linked draft, and stopping and resuming keeps its identity" do
+    snapshot = remote("> (card) **Hello**")
+    {:ok, draft} = Blogs.import_remote(snapshot)
+    assert {:error, _} = Blogs.import_remote(snapshot)
+    {:ok, paused} = Blogs.set_sync(draft.id, false)
+    assert {:ok, nil} = Blogs.reconcile(%{snapshot | body: "new", revision: 2}, nil)
+    assert paused.body == Blogs.get_draft!(paused.id).body
+    {:ok, resumed} = Blogs.set_sync(paused.id, true)
+    assert resumed.remote_id == snapshot.remote_id
+    assert [^resumed] = Blogs.list_drafts()
+  end
 end

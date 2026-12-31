@@ -7,6 +7,7 @@ defmodule Bnana.BlogEditorScreen do
   @autosave_delay 450
 
   def mount(params, _session, socket) do
+    Blogs.Sync.subscribe()
     draft = Blogs.get_draft!(params.draft_id)
 
     if Process.whereis(Mob.Device) do
@@ -18,20 +19,22 @@ defmodule Bnana.BlogEditorScreen do
      socket
      |> Mob.Socket.assign(:parent, params[:parent])
      |> Mob.Socket.assign(:draft, draft)
+     |> Mob.Socket.assign(base: draft, online: false, sequence: 0)
      |> Mob.Socket.assign(:dirty, false)
      |> Mob.Socket.assign(:save_token, nil)
      |> Mob.Socket.assign(:save_timer, nil)
      |> Mob.Socket.assign(:save_state, "saved")}
   end
 
-  def render(%{draft: draft, save_state: save_state}) do
+  def render(%{draft: draft} = assigns) do
     editor = %{
       draft_id: draft.id,
       draft_title: draft.title || "",
       markdown: draft.body || "",
       cursor: draft.cursor_position,
       editor_mode: draft.editor_mode,
-      save_state: save_state,
+      save_state: status(assigns),
+      edit_sequence: assigns.sequence,
       preview_path: Bnana.App.priv_path("webviews/blog_editor/index.html")
     }
 
@@ -42,11 +45,40 @@ defmodule Bnana.BlogEditorScreen do
     """
   end
 
+  defp status(%{save_state: state}) when state != "saved", do: state
+  defp status(%{draft: %{conflict_copy: true}}), do: "Local conflict copy"
+  defp status(%{draft: %{sync_enabled: false}}), do: "saved"
+  defp status(%{online: false}), do: "Saved locally · Offline"
+  defp status(%{draft: draft}), do: Blogs.status(draft)
+
+  def handle_info({:blog_online, online}, socket),
+    do: {:noreply, Mob.Socket.assign(socket, :online, online)}
+
+  def handle_info({:blog_updated, id}, %{assigns: %{draft: %{id: id}, dirty: false}} = socket) do
+    {:noreply, Mob.Socket.assign(socket, :draft, Blogs.get_draft!(id))}
+  end
+
+  # Advance the merge base only once UIKit has accepted the incoming text.
+  def handle_info(
+        {:blog_editor, "applied", %{"draft_id" => id, "title" => title, "body" => body}},
+        socket
+      )
+      when id == socket.assigns.draft.id do
+    {:noreply, Mob.Socket.assign(socket, :base, %{title: title, body: body})}
+  end
+
   def handle_info({:tap, :back}, socket), do: {:noreply, close_editor(socket)}
 
   def handle_info({:blog_editor, event, %{"draft_id" => id} = message}, socket)
       when id == socket.assigns.draft.id and event in ["change", "view_state", "back"] do
     draft = socket.assigns.draft
+
+    socket =
+      Mob.Socket.assign(
+        socket,
+        :sequence,
+        integer_value(message["sequence"], socket.assigns.sequence)
+      )
 
     updated = %{
       draft
@@ -84,6 +116,10 @@ defmodule Bnana.BlogEditorScreen do
 
   def handle_info(_message, socket), do: {:noreply, socket}
 
+  # Bound latency during continuous typing on shared drafts.
+  defp schedule_save(%{assigns: %{dirty: true, draft: %{sync_enabled: true}}} = socket),
+    do: socket
+
   defp schedule_save(socket) do
     cancel_timer(socket.assigns.save_timer)
     token = make_ref()
@@ -101,19 +137,12 @@ defmodule Bnana.BlogEditorScreen do
   defp persist_now(socket) do
     cancel_timer(socket.assigns.save_timer)
     draft = socket.assigns.draft
-    persisted_draft = Blogs.get_draft!(draft.id)
 
-    attrs = %{
-      title: draft.title,
-      body: draft.body,
-      editor_mode: draft.editor_mode,
-      cursor_position: draft.cursor_position
-    }
-
-    case Blogs.update_draft(persisted_draft, attrs) do
+    case Blogs.save_editor(socket.assigns.base, draft) do
       {:ok, saved} ->
         socket
         |> Mob.Socket.assign(:draft, saved)
+        |> Mob.Socket.assign(:base, draft)
         |> Mob.Socket.assign(:dirty, false)
         |> Mob.Socket.assign(:save_token, nil)
         |> Mob.Socket.assign(:save_timer, nil)

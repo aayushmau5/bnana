@@ -40,6 +40,7 @@ defmodule Bnana.App do
       Ecto.Migrator.run(repo, priv_path("repo/migrations"), :up, all: true)
     end)
 
+    {:ok, _} = Bnana.Blogs.Sync.start_link()
     {:ok, _screen} = Mob.Screen.start_root(Bnana.HomeScreen)
     Bnana.DeepLinks.consume()
   end

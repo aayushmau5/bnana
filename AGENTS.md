@@ -41,3 +41,11 @@ Disconnect USB, use the paired iPhone on the same Wi-Fi network and keep it lock
 The script signs only a private temporary copy after verifying the original signatures. It preserves the signed entitlements and requires the original signing identity. A rehearsal discards the copy. The tool does not request profiles, edit Xcode's cache, launch the app, register a service or store credentials. Reinstalling with the same profiles leaves the expiry unchanged.
 
 Run only reviewed code as your normal user. Keep bundles, device receipts and profiles under the ignored `_build/` directory. Anyone able to change the script before you run it could execute commands with your account's permissions.
+
+## Private blog drafts
+
+Write offline in **Blogs**. Drafts stay on this device until you choose **••• → Sync with Phoenix**. Use **Import from Phoenix** to link a draft created at [Blogs](https://phoenix.aayushsahu.com/blogs). Sync uses the existing Phoenix connection and sends only the title and Markdown, along with the draft ID and revision.
+
+You can close the web editor. Bnana saves changes in SQLite and syncs linked drafts while the app runs and is connected. When edits overlap, the phone keeps a **Local conflict copy** and the shared draft follows Phoenix. **Stop syncing** keeps both copies. Deleting a draft in Bnana only removes the device’s copy.
+
+Deploy the Phoenix migration, server and assets before installing the updated native app. Bnana migrates its local database at startup.

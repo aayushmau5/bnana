@@ -27,6 +27,7 @@ private struct BlogEditor: UIViewRepresentable {
         // A save acknowledgement can trail the next edit. Never replace the
         // live text, undo stack, selection or marked text with a render echo.
         view.send = send
+        view.receive(props)
         view.updateSaveState(props["save_state"] as? String)
     }
 
@@ -54,11 +55,14 @@ final class BlogEditorView: UIView, UITextViewDelegate, WKNavigationDelegate {
     private var preview: WKWebView?
     private var landscape = false
     private var saveFailed = false
+    private var sequence = 0
+    private var receiving = false
     private var lastCursor = 0
     private var rotationAnchor: ReadingPosition?
 
     init(id: Int, previewURL: URL, props: [String: Any], send: @escaping MobNativeSend) {
         self.draftID = id
+        self.sequence = props["edit_sequence"] as? Int ?? 0
         self.previewURL = previewURL
         self.send = send
         super.init(frame: .zero)
@@ -128,10 +132,58 @@ final class BlogEditorView: UIView, UITextViewDelegate, WKNavigationDelegate {
 
     required init?(coder: NSCoder) { fatalError("Use init(id:previewURL:props:send:)") }
 
+    func receive(_ props: [String: Any]) {
+        guard props["edit_sequence"] as? Int == sequence,
+              props["save_state"] as? String != "saving",
+              heading.markedTextRange == nil, markdown.markedTextRange == nil,
+              let title = props["draft_title"] as? String, let body = props["markdown"] as? String,
+              title != heading.text || body != markdown.text else { return }
+
+        receiving = true
+        defer { receiving = false }
+        replace(heading, with: title)
+        replace(markdown, with: body)
+        headingHint.isHidden = !title.isEmpty
+        bodyHint.isHidden = !body.isEmpty
+        rotationAnchor = nil
+        setNeedsLayout()
+        if let preview { renderPreview(preview) }
+        report("applied")
+    }
+
+    // Move both ends of a selection by the actual UTF-16 change before it.
+    private func replace(_ field: UITextView, with text: String) {
+        let old = field.text ?? ""
+        guard old != text else { return }
+        let prefix = zip(old, text).prefix { $0 == $1 }.count
+        let before = old.dropFirst(prefix)
+        let after = text.dropFirst(prefix)
+        let suffix = zip(before.reversed(), after.reversed()).prefix { $0 == $1 }.count
+        let range = NSRange(location: old.prefix(prefix).utf16.count, length: before.dropLast(suffix).utf16.count)
+        let insert = String(after.dropLast(suffix))
+        let selection = field.selectedRange
+        let scroll = field.contentOffset
+        func move(_ offset: Int) -> Int {
+            if offset <= range.location { return offset }
+            return max(range.location, offset - range.length) + insert.utf16.count
+        }
+        let start = move(selection.location)
+        let attributes = field.typingAttributes
+        field.textStorage.replaceCharacters(in: range, with: NSAttributedString(string: insert, attributes: attributes))
+        field.selectedRange = NSRange(location: start, length: move(NSMaxRange(selection)) - start)
+        field.typingAttributes = attributes
+        field.contentOffset = scroll
+    }
+
     func updateSaveState(_ state: String?) {
         if saveFailed != (state == "error") { setNeedsLayout() }
         saveFailed = state == "error"
-        status.text = saveFailed ? "Save failed" : state == "saving" ? "Saving…" : "Saved locally"
+        switch state {
+        case "saving": status.text = "Saving…"
+        case "saved", nil: status.text = "Saved locally"
+        case "error": status.text = "Save failed"
+        default: status.text = state
+        }
         status.textColor = saveFailed ? .systemRed : .secondaryLabel
         status.isHidden = landscape && !saveFailed
     }
@@ -168,7 +220,7 @@ final class BlogEditorView: UIView, UITextViewDelegate, WKNavigationDelegate {
         mode.frame = CGRect(x: safe.minX + 56, y: safe.minY + 10, width: safe.width - 112, height: 32)
         insert.frame = CGRect(x: safe.maxX - 48, y: safe.minY + 4, width: 44, height: 44)
         preview?.frame = frame
-        status.frame = CGRect(x: safe.maxX - 106, y: safe.maxY - 26, width: 98, height: 24)
+        status.frame = CGRect(x: safe.minX, y: safe.maxY - 26, width: safe.width, height: 24)
 
         markdown.frame = frame
         let padding: CGFloat = wide ? 10 : 16
@@ -243,8 +295,9 @@ final class BlogEditorView: UIView, UITextViewDelegate, WKNavigationDelegate {
     }
 
     private func report(_ event: String) {
+        if event == "change" { sequence += 1 }
         lastCursor = markdown.selectedRange.location
-        var payload: [String: Any] = ["draft_id": draftID, "cursor": lastCursor,
+        var payload: [String: Any] = ["draft_id": draftID, "cursor": lastCursor, "sequence": sequence,
                                      "mode": mode.selectedSegmentIndex == 1 ? "preview" : "edit"]
         if event != "view_state" {
             payload["title"] = heading.text
@@ -254,6 +307,7 @@ final class BlogEditorView: UIView, UITextViewDelegate, WKNavigationDelegate {
     }
 
     func textViewDidChange(_ textView: UITextView) {
+        guard !receiving else { return }
         rotationAnchor = nil
         headingHint.isHidden = !heading.text.isEmpty
         bodyHint.isHidden = !markdown.text.isEmpty
@@ -262,7 +316,7 @@ final class BlogEditorView: UIView, UITextViewDelegate, WKNavigationDelegate {
     }
 
     func textViewDidChangeSelection(_ textView: UITextView) {
-        guard textView === markdown, lastCursor != markdown.selectedRange.location else { return }
+        guard !receiving, textView === markdown, lastCursor != markdown.selectedRange.location else { return }
         rotationAnchor = nil
         report("view_state")
     }
@@ -310,6 +364,10 @@ final class BlogEditorView: UIView, UITextViewDelegate, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard webView === preview else { return }
+        renderPreview(webView)
+    }
+
+    private func renderPreview(_ webView: WKWebView) {
         webView.callAsyncJavaScript("renderPreview(title, body)",
             arguments: ["title": heading.text ?? "", "body": markdown.text ?? ""], in: nil, in: .page)
     }

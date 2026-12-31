@@ -40,8 +40,8 @@ defmodule Bnana.UIAuditTest do
   test "all screens render native-supported trees with empty or missing content" do
     screens = [
       {Bnana.HomeScreen, %{}},
-      {Bnana.BlogsScreen, %{drafts: [], pending_delete: nil}},
-      {Bnana.BlogEditorScreen, %{draft: %Bnana.BlogDraft{}, save_state: "saved"}},
+      {Bnana.BlogsScreen, %{drafts: [], pending_delete: nil, remote: nil}},
+      {Bnana.BlogEditorScreen, %{draft: %Bnana.BlogDraft{}, save_state: "saved", sequence: 0}},
       {Bnana.RemoteEditorScreen, %{}},
       {Bnana.MemoryBookScreen, %{memories: []}},
       {Bnana.MemoryScreen, %{memory: nil, confirm_delete: false}},

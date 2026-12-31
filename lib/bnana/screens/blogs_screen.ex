@@ -9,9 +9,12 @@ defmodule Bnana.BlogsScreen do
   @ui_font :default
 
   def mount(_params, _session, socket) do
+    Blogs.Sync.subscribe()
+
     {:ok,
      socket
      |> Mob.Socket.assign(:drafts, Blogs.list_drafts())
+     |> Mob.Socket.assign(online: false, remote: nil, request: nil)
      |> close_actions()}
   end
 
@@ -24,6 +27,8 @@ defmodule Bnana.BlogsScreen do
       <Box background={:background} fill_width={true} fill_height={true} align="top">
         <Scroll id="blogs_scroll" background={:background}>
           <Column padding={20} fill_width={true}>
+            {remote_picker(assigns)}
+            <Spacer size={16} />
             {drafts}
             <Spacer size={:space_xl} />
           </Column>
@@ -32,6 +37,83 @@ defmodule Bnana.BlogsScreen do
       {actions(assigns)}
     </Column>
     """
+  end
+
+  def handle_info({:blog_online, online}, socket) do
+    socket = if online, do: socket, else: Mob.Socket.assign(socket, remote: nil, request: nil)
+    {:noreply, Mob.Socket.assign(socket, :online, online)}
+  end
+
+  def handle_info({:blog_updated, _}, socket) do
+    {:noreply, Mob.Socket.assign(socket, :drafts, Blogs.list_drafts())}
+  end
+
+  def handle_info({:tap, {:sync, id, enabled}}, %{assigns: %{action_id: id}} = socket) do
+    case Blogs.set_sync(id, enabled) do
+      {:ok, _} ->
+        message =
+          cond do
+            not enabled -> "Sync stopped. The Phoenix copy is unchanged."
+            socket.assigns.online -> "Syncing with Phoenix…"
+            true -> "Will sync when connected to Phoenix"
+          end
+
+        {:noreply, Mob.Alert.toast(reload(socket), message)}
+
+      {:error, _} ->
+        {:noreply, Mob.Alert.toast(socket, "Could not change sync settings")}
+    end
+  end
+
+  def handle_info({:tap, :browse}, %{assigns: %{online: false}} = socket) do
+    {:noreply, Mob.Alert.toast(socket, "Connect to Phoenix first")}
+  end
+
+  def handle_info({:tap, :browse}, socket) do
+    ref = PhoenixClient.request("blogs", "get-all")
+    {:noreply, Mob.Socket.assign(socket, request: ref, remote: :loading)}
+  end
+
+  def handle_info({:tap, :close_picker}, socket) do
+    {:noreply, Mob.Socket.assign(socket, remote: nil, request: nil)}
+  end
+
+  def handle_info({:tap, {:import, id}}, %{assigns: %{remote: drafts}} = socket)
+      when is_list(drafts) do
+    if Enum.any?(drafts, &(&1["id"] == id)) do
+      ref = PhoenixClient.request("blogs", "get", %{"id" => id})
+      {:noreply, Mob.Socket.assign(socket, request: ref, remote: :loading)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_info(
+        {:phoenix_reply, ref, "blogs", "get-all", {:ok, %{"drafts" => drafts}}},
+        %{assigns: %{request: ref}} = socket
+      ) do
+    linked = MapSet.new(socket.assigns.drafts, & &1.remote_id)
+    available = Enum.reject(drafts, &MapSet.member?(linked, &1["id"]))
+    {:noreply, Mob.Socket.assign(socket, request: nil, remote: available)}
+  end
+
+  def handle_info(
+        {:phoenix_reply, ref, "blogs", "get", {:ok, data}},
+        %{assigns: %{request: ref}} = socket
+      ) do
+    socket = Mob.Socket.assign(socket, request: nil, remote: nil)
+
+    with %{} = snapshot <- Blogs.snapshot(data),
+         {:ok, draft} <- Blogs.import_remote(snapshot) do
+      handle_info({:tap, {:open_draft, draft.id}}, reload(socket))
+    else
+      _ -> {:noreply, Mob.Alert.toast(socket, "Could not import this draft")}
+    end
+  end
+
+  def handle_info({:phoenix_reply, ref, "blogs", _, _}, %{assigns: %{request: ref}} = socket) do
+    socket = Mob.Socket.assign(socket, request: nil, remote: nil)
+    {:noreply, Mob.Alert.toast(socket, "Could not load Phoenix drafts")}
   end
 
   def handle_info({:tap, {:actions, id}}, socket) do
@@ -136,6 +218,30 @@ defmodule Bnana.BlogsScreen do
     |> close_actions()
   end
 
+  defp remote_picker(%{remote: nil}),
+    do: RemoteUI.group([RemoteUI.row("Import from Phoenix", :browse)])
+
+  defp remote_picker(%{remote: remote}) do
+    rows =
+      case remote do
+        :loading ->
+          [RemoteUI.loading("Loading drafts…")]
+
+        [] ->
+          [RemoteUI.eyebrow("No other drafts on Phoenix")]
+
+        drafts ->
+          Enum.map(
+            drafts,
+            &RemoteUI.row(display_title(&1["title"]), {:import, &1["id"]},
+              detail: "Import & sync"
+            )
+          )
+      end
+
+    RemoteUI.group([RemoteUI.row("Phoenix drafts", :close_picker, detail: "Close") | rows])
+  end
+
   defp draft_collection([]) do
     italic_font = @italic_font
 
@@ -165,11 +271,21 @@ defmodule Bnana.BlogsScreen do
     """
   end
 
-  defp actions(%{pending_delete: id}) when not is_nil(id),
-    do: Actions.confirm("Delete this draft?", {:confirm_delete, id})
+  defp actions(%{pending_delete: id, drafts: drafts}) when not is_nil(id) do
+    title =
+      if Enum.any?(drafts, &(&1.id == id && &1.remote_id != nil)),
+        do: "Delete this device’s copy?",
+        else: "Delete this draft?"
 
-  defp actions(%{action_id: id}) when not is_nil(id) do
+    Actions.confirm(title, {:confirm_delete, id})
+  end
+
+  defp actions(%{action_id: id, drafts: drafts}) when not is_nil(id) do
+    draft = Enum.find(drafts, &(&1.id == id))
+    label = if draft.sync_enabled, do: "Stop syncing", else: "Sync with Phoenix"
+
     Actions.sheet("Draft actions", [
+      Actions.button(label, {:sync, id, !draft.sync_enabled}),
       Actions.button("Save to bin", {:save_to_bin, id}, :primary, "save_to_bin_#{id}"),
       Actions.button("Share Markdown", {:share_draft, id}, :secondary),
       Actions.button("Delete", {:delete_draft, id}, :error)
@@ -195,7 +311,7 @@ defmodule Bnana.BlogsScreen do
     display_font = @display_font
     ui_font = @ui_font
     title = display_title(draft.title)
-    status = "Draft · #{relative_time(draft.updated_at)}"
+    status = "#{Blogs.status(draft)} · #{relative_time(draft.updated_at)}"
     body = excerpt(draft.body)
 
     ~MOB"""

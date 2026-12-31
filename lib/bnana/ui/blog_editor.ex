@@ -9,7 +9,8 @@ defmodule Bnana.BlogEditor do
   def render(assigns), do: Map.put(assigns.editor, :weight, 1)
 
   def handle_event(event, %{"draft_id" => id} = payload, socket)
-      when event in ["change", "view_state", "back"] and id == socket.assigns.editor.draft_id do
+      when event in ["change", "view_state", "back", "applied"] and
+             id == socket.assigns.editor.draft_id do
     send(socket.__mob__.screen_pid, {:blog_editor, event, payload})
     {:noreply, socket}
   end
